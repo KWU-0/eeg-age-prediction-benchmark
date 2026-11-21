@@ -1,0 +1,6 @@
+pipeline,outer_fold,mae,rmse,r2,bias_slope,inner_mae,n_selected,best_params,time_s
+stacking_groups,0,10.904620361854846,13.858368669511153,-0.050789308504650466,0.18024855318084604,9.531560011105894,,"{""model__final_alpha"": 100.0, ""model__positive"": false, ""model__scale"": true}",130.77978515625
+stacking_groups,1,10.32564821665199,12.236516659425657,0.24366244135392157,0.21711545617658876,9.900922610683866,,"{""model__final_alpha"": 1000.0, ""model__positive"": true, ""model__scale"": false}",129.91437768936157
+stacking_groups,2,9.883869904353684,11.554343612984749,0.23080669086861372,0.30458399264568453,9.456777089340012,,"{""model__final_alpha"": 1000.0, ""model__positive"": true, ""model__scale"": true}",129.7843770980835
+stacking_groups,3,10.264028615761596,11.918974256047129,0.23255905596029147,0.3356520692531781,9.93510565113657,,"{""model__final_alpha"": 1000.0, ""model__positive"": true, ""model__scale"": false}",129.70264530181885
+stacking_groups,4,9.695395723561976,11.046970972238913,0.3597642151485465,0.3426889246070017,10.103586769800348,,"{""model__final_alpha"": 100.0, ""model__positive"": true, ""model__scale"": false}",129.35426306724548

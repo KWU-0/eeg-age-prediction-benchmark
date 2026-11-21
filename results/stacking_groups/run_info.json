@@ -1,0 +1,1 @@
+{"param_grid": {"model__final_alpha": [0.1, 1.0, 10.0, 100.0, 1000.0], "model__positive": [true, false], "model__scale": [false, true]}, "estimate": {"probe_s": 26.43233060836792, "estimated_total_s": 670.720389187336, "n_candidates": 20, "n_fits": 505}, "total_time_s": 649.5805099010468}
