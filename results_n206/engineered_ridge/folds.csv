@@ -1,0 +1,6 @@
+pipeline,outer_fold,mae,rmse,r2,bias_slope,inner_mae,n_selected,best_params,time_s
+engineered_ridge,0,7.37686406216675,9.523747844067772,0.5037423658539677,0.5049036615171093,8.17072566483451,,"{""engineer__include"": ""matrix+bands+original"", ""model__alpha"": 10.0, ""scale"": ""passthrough""}",39.90807271003723
+engineered_ridge,1,8.406810508057525,10.429616051105809,0.4505392209862541,0.4947966817137325,8.16267873137095,,"{""engineer__include"": ""matrix+bands+original"", ""model__alpha"": 10.0, ""scale"": ""passthrough""}",41.304927110672
+engineered_ridge,2,8.799570154137161,10.622822379262363,0.3498332136168275,0.43142564066693534,8.162665588282206,,"{""engineer__include"": ""matrix+bands+original"", ""model__alpha"": 0.01, ""scale"": ""passthrough""}",39.70832443237305
+engineered_ridge,3,8.974462976764606,10.297277239859788,0.42718812396304173,0.3591462892949686,8.615605782546826,,"{""engineer__include"": ""matrix+bands+original"", ""model__alpha"": 0.01, ""scale"": ""StandardScaler()""}",39.55381989479065
+engineered_ridge,4,8.40197651013831,10.23699494605193,0.4502078980189712,0.5345661655172926,8.874748869459074,,"{""engineer__include"": ""matrix+bands+original"", ""model__alpha"": 316.22776601683796, ""scale"": ""passthrough""}",43.44927668571472

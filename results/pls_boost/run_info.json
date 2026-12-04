@@ -1,0 +1,1 @@
+{"param_grid": {"reduce__n_components": [5, 10, 20], "reduce__scale": [false, true], "model__learning_rate": [0.03, 0.1], "model__max_iter": [200], "model__max_depth": [2, 3]}, "estimate": {"probe_s": 6.157932996749878, "estimated_total_s": 155.87267898023129, "n_candidates": 24, "n_fits": 605}, "total_time_s": 154.47345232963562}

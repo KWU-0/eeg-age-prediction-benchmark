@@ -1,0 +1,1 @@
+{"param_grid": {"scale": ["StandardScaler()", "passthrough"], "select__part": ["all", "diag", "offdiag"], "select__n_groups": [3, 10, 25, 50, "all"], "model__alpha": [0.1, 10.0, 1000.0]}, "estimate": {"probe_s": 3.8294360637664795, "estimated_total_s": 96.05502126614253, "n_candidates": 90, "n_fits": 2255}, "total_time_s": 96.64797568321228}

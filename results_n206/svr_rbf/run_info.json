@@ -1,0 +1,1 @@
+{"param_grid": {"scale": ["StandardScaler()", "passthrough"], "model__regressor__C": [0.1, 1.0, 10.0, 100.0], "model__regressor__gamma": [0.1, 1.0, 10.0]}, "estimate": {"probe_s": 1.5643770694732666, "estimated_total_s": 39.59829457104206, "n_candidates": 24, "n_fits": 605}, "total_time_s": 37.435466289520264}

@@ -1,0 +1,1 @@
+{"param_grid": {"engineer__include": ["matrix", "bands", "matrix+bands", "matrix+bands+original"], "scale": ["StandardScaler()", "passthrough"], "model__alpha": [0.01, 0.31622776601683794, 10.0, 316.22776601683796, 10000.0]}, "estimate": {"probe_s": 7.983876705169678, "estimated_total_s": 201.09389451146126, "n_candidates": 40, "n_fits": 1005}, "total_time_s": 203.94121408462524}

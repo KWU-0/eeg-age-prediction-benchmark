@@ -14,7 +14,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
-EMBEDDINGS_FILE = DATA_DIR / "dortmund_embeddings_ses-1.csv"
+EMBEDDINGS_FILE = DATA_DIR / "Dortmund_embeddings_ses-1.csv"   # exact case: Linux/Mac file names are case-sensitive
 PARTICIPANTS_FILE = DATA_DIR / "participants.tsv"
 
 

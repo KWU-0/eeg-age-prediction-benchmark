@@ -1,0 +1,1 @@
+{"param_grid": {"model__n_components": [1, 2, 3, 5, 8, 12, 20], "model__scale": [true, false]}, "estimate": {"probe_s": 0.9193754196166992, "estimated_total_s": 23.476908036640715, "n_candidates": 14, "n_fits": 355}, "total_time_s": 19.338343858718872}
