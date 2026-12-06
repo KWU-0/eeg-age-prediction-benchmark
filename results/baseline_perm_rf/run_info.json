@@ -1,0 +1,1 @@
+{"param_grid": {"select__k": [10, 50, 200, 1000, "all"], "model__max_features": ["sqrt", 1.0]}, "estimate": {"probe_s": 73.74303960800171, "estimated_total_s": 1898.883269906044, "n_candidates": 10, "n_fits": 255}, "total_time_s": 1983.4902398586273}
