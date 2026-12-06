@@ -16,19 +16,31 @@ permutation feature importance + random forest.
 uv pip install -r requirements.txt          # uv-managed env: use `uv pip`, not `pip`
 ```
 
-Put the lab's files in `data/` (never committed): `Dortmund_embeddings_ses-1.csv` and `participants.tsv`.
-File names are case-sensitive on Linux/Mac.
+Put the lab's files in `data/` (never committed): `participants.tsv` and the embeddings as
+`Dortmund_embeddings_ses-1.csv`. The lab's 606-participant file is called `Dortmund_embeddings_ses-1-2.csv`:
+rename (or copy) it to `Dortmund_embeddings_ses-1.csv`. File names are case-sensitive on Linux/Mac.
 
 ```bash
 python scripts/run.py ridge_raw             # run a pipeline        -> results/<NAME>/
+python scripts/run.py mi_ridge mi_svr       # several in one process (shared cached rankings computed once)
+python scripts/run.py corr_ridge --one-se   # simplest setting within 1 std. error of the best -> corr_ridge_1se
 python scripts/compare_results.py           # compare all pipelines -> results/summary.csv, figures/comparison_mae.png
+python scripts/paired_compare.py ridge_raw  # paired tests on the same participants vs a reference pipeline
 python scripts/learning_curve.py ridge_raw  # error vs number of training participants
 ```
 
+Analyses (each writes results/*.csv and figures/*.png; see "Feature selection" and "Interpretation" below):
+`selection_curve.py` (error vs number of kept features), `selection_stability.py` (same features across
+folds?), `scaling.py` (runtime/memory vs number of features), `feature_growth.py` + `plot_feature_growth.py`
+(simulated embedding growth), `screen_glasso.py` (test of the recommended large-scale pipeline),
+`interpret.py` (reversibility, Haufe patterns, interpretation figures).
+Tests: `python tests/test_selection.py`, `python tests/test_fast_perm.py`.
+
 `run.py` options: `--budget <min>` (default 60: stops before starting if the estimated runtime is
-longer), `--warn` (only warn instead), `--bias-correct` (adds the brain-age bias correction, saved as `<NAME>_bc`).
+longer), `--warn` (only warn instead), `--bias-correct` (adds the brain-age bias correction, saved as `<NAME>_bc`),
+`--one-se` (one-standard-error rule, needs `SIMPLICITY(params)` in the pipeline module, saved as `<NAME>_1se`).
 The shared splits were regenerated for the 606-participant data (Dec 4). **Don't rerun** `make_splits.py`
-unless the dataset changes again (then tell everyone, since all results must be rerun).
+unless the dataset changes again (then all results must be rerun).
 
 ## Data
 
@@ -50,54 +62,176 @@ inner-loop training data; each outer test fold is used once. Metrics, as mean ±
 MAE (primary), RMSE, R², and the **bias slope** (slope of predicted on true age: 1 = unbiased,
 0 = always predicts the mean).
 
+Saved per pipeline in `results/<NAME>/`: `folds.csv` (outer metrics, chosen hyperparameters as reloadable JSON
+(`params_from_json` in `src/evaluate.py`), refit time **per pipeline step** (e.g. selection vs regression) and
+peak traced memory), `predictions.csv`, `selected_features.json`, **`inner_scores.csv`** (inner-CV MAE of every
+hyperparameter candidate in every outer fold), `run_info.json`.
+Comparisons between pipelines use **paired tests** on the same participants (`scripts/paired_compare.py`),
+since mean ± std over 5 folds can't separate differences of 0.1 year: a bootstrap 95% CI of the MAE difference,
+the **Nadeau–Bengio corrected resampled t-test** on the per-fold differences (main test: it accounts for the
+overlap between training sets, which makes plain tests overconfident), and a Wilcoxon signed-rank test on
+per-participant errors (more sensitive, but treats participants as independent). All p-values are also given
+**Holm-adjusted** for the ~20 comparisons (controls the chance of any false positive).
+
 Lab's rule: regularized models (ridge, elastic net) and PLS may stand alone; every other pipeline has
 **two steps, feature selection then regression**.
 
 ## Results (606 participants)
 
-| Pipeline | What it is | MAE (years) | R² |
-|---|---|---|---|
-| `pls` | partial least squares (raw features chosen in every fold) | 7.4 ± 0.2 | 0.58 |
-| `structured_ridge` | keep diagonal / off-diagonal / best groups, then ridge | 7.4 ± 0.3 | 0.57 |
-| `ridge_raw` | ridge on raw features | 7.5 ± 0.3 | 0.58 |
-| `ensemble_linear` | average of PLS, ridge and PCA + ridge | 7.5 ± 0.3 | 0.58 |
-| `svr_rbf` | correlation filter, then nonlinear SVR | 7.5 ± 0.4 | 0.58 |
-| `engineered_ridge` | matrix summaries + band contrasts (+ originals), then ridge | 7.6 ± 0.4 | 0.57 |
-| `elasticnet` | sparse linear (LASSO included) | 7.6 ± 0.5 | 0.57 |
-| `pls_boost` | PLS components, then gradient boosting | 7.6 ± 0.4 | 0.56 |
-| `pca_ridge` | PCA then ridge | 7.7 ± 0.5 | 0.56 |
-| `ridge_all` | ridge on z-scored features | 7.8 ± 0.4 | 0.55 |
-| `dummy_mean` | always predict the training mean age | 12.7 ± 0.4 | 0 |
+All on the same splits; Δ = difference in MAE vs `ridge_raw` on the same participants, with 95% bootstrap CI.
 
-The paper's baseline (`baseline_perm_rf`), stacking and the bias-corrected versions were only run on the
-first 206-participant data: those results are in `results_n206/` and `figures_n206/` (there, the baseline
-reached MAE 10.6, R² 0.15, against 8.0 and 0.48 for the best models). The paper reports R² 0.46 on children.
+| Pipeline | What it is | MAE (years) | R² | Δ vs ridge_raw [95% CI] |
+|---|---|---|---|---|
+| `glasso_ridge` | group lasso keeps whole EEG measures (23–50 of 78), then ridge | 7.31 ± 0.22 | 0.58 | −0.14 [−0.31, 0.03] |
+| `pls` | partial least squares (raw features chosen in every fold) | 7.36 ± 0.17 | 0.58 | −0.09 [−0.26, 0.08] |
+| `mi_ridge` | mutual-information filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
+| `perm_ridge` | RF permutation filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
+| `structured_ridge` | keep diagonal / off-diagonal / best groups, then ridge | 7.44 ± 0.28 | 0.57 | −0.00 [−0.09, 0.09] |
+| `ridge_raw` | ridge on raw features | 7.45 ± 0.33 | 0.58 | reference |
+| `ensemble_linear` | average of PLS, ridge and PCA + ridge | 7.48 ± 0.30 | 0.58 | +0.03 [−0.11, 0.17] |
+| `corr_ridge` | correlation filter, then ridge | 7.49 ± 0.20 | 0.57 | +0.04 [−0.05, 0.14] |
+| `glasso` | group lasso as the predictor | 7.50 ± 0.36 | 0.56 | +0.05 [−0.14, 0.25] |
+| `mi_svr` | mutual-information filter, then nonlinear SVR | 7.50 ± 0.35 | 0.58 | +0.06 [−0.12, 0.23] |
+| `svr_rbf` | correlation filter, then nonlinear SVR | 7.52 ± 0.37 | 0.58 | +0.08 [−0.08, 0.23] |
+| `engineered_ridge` | matrix summaries + band contrasts (+ originals), then ridge | 7.58 ± 0.39 | 0.57 | +0.14 [−0.11, 0.38] |
+| `glasso_ridge_1se` | `glasso_ridge`, simplest setting within 1 SE (13–40 measures) | 7.59 ± 0.36 | 0.56 | +0.14 [−0.09, 0.38] |
+| `elasticnet` | sparse linear (LASSO included) | 7.59 ± 0.50 | 0.57 | +0.15 [−0.01, 0.32] |
+| `pls_boost` | PLS components, then gradient boosting | 7.62 ± 0.41 | 0.56 | +0.17 [−0.07, 0.42] |
+| `corr_ridge_1se` | `corr_ridge`, simplest setting within 1 SE (1000–2000 features in 4/5 folds) | 7.63 ± 0.08 | 0.57 | +0.18 [−0.03, 0.40] |
+| `pca_ridge` | PCA then ridge | 7.73 ± 0.47 | 0.56 | +0.29 [0.04, 0.54] |
+| `ridge_all` | ridge on z-scored features | 7.78 ± 0.35 | 0.55 | +0.33 [0.14, 0.51] |
+| `baseline_perm_rf` | **paper baseline**: permutation importance (top 50 kept in every fold) + RF | 9.41 ± 0.26 | 0.38 | +1.97 [1.51, 2.44] |
+| `ridge_raw_bc` | `ridge_raw` + brain-age bias correction (bias slope 1.09 instead of 0.57) | 10.61 ± 0.75 | 0.14 | +3.16 |
+| `dummy_mean` | always predict the training mean age | 12.74 ± 0.35 | 0 | +5.30 |
+
+Stacking was only run on the first 206-participant data (`results_n206/`, MAE 10.2 there).
+The paper reports R² 0.46 on children (5–18 years); R² depends on the age range, so it is not directly comparable.
 
 What we learned:
-- **The paper's method transfers badly** to large embeddings: barely better than guessing the mean, slow,
-  and the number of features it keeps is unstable across folds.
-- **The age signal is linear and spread across the whole embedding.** The top linear methods tie within
-  noise; nonlinear models (SVR, gradient boosting) add nothing; averaging the top models adds nothing
-  (they make the same errors). Every selection step's own inner loop chose to keep all or most features.
-- **Raw features beat z-scored ones**: the tangent-space scaling carries information.
-- **All models pull predictions toward the mean**; more data reduced this pull. Correcting it without
-  using test ages evens errors across ages but makes them far larger overall: not usable for prediction.
-- **Data size is the main lever.** Going from 206 to 606 participants improved every model, and the
-  learning curve still hasn't flattened at the full training size: more participants would still help.
-- Deriving extra features from the embeddings (matrix summaries, band contrasts) and stacking per group
-  did not help.
+- **The top ~15 pipelines are a statistical tie.** With the corrected t-test and Holm correction, no pipeline
+  differs from ridge_raw except the paper baseline and the mean-age guess (both worse, Holm p < 0.01).
+  `glasso_ridge` is numerically best, but its lead is not significant (corrected p = 0.26, Holm 1.0; vs PLS:
+  −0.05 [−0.26, 0.16]), and in the inner CV it is not better than ridge on all features (selection curve below).
+  With 5 folds the corrected test is conservative: "tie" means no evidence of a difference.
+- **The paper's baseline is clearly worse** (+2 years vs ridge, corrected t-test Holm p = 0.007). With 606 participants it is no longer
+  "barely better than the mean" (R² 0.38 vs 0.15 on 206) and its selection became stable (50 features in
+  every fold), but the random forest is the weak link: the same permutation ranking followed by ridge
+  (`perm_ridge`) reaches 7.42.
+- **The age signal is linear and spread across the whole embedding.** Nonlinear models (SVR, boosting) and
+  nonlinear filters (mutual information) add nothing; averaging top models adds nothing.
+- **Raw features likely beat z-scored ones** (+0.33 year for z-scoring, CI [0.14, 0.51], Wilcoxon Holm p = 0.009),
+  consistent with the tangent-space scaling carrying information; the stricter fold-level test does not
+  confirm it (corrected p = 0.06, Holm 1.0), so report it as a likely, not proven, effect.
+- **All models pull predictions toward the mean** (bias slope ≈ 0.57); more data reduced this pull. Correcting
+  it without using test ages (`ridge_raw_bc`) removes the age dependence of the errors (slope 1.09, slightly
+  over-corrected) but makes them far larger overall (MAE 10.61 vs 7.45): stretching the predictions also
+  stretches their noise. The correction is for brain-age-gap studies, not for prediction accuracy.
+- **Data size is the main lever.** Going from 206 to 606 participants improved every model, and the learning
+  curve still hasn't flattened at the full training size.
+
+
+## Feature selection (objective 1)
+
+Methods compared, all as the "select" step of a two-step pipeline (`src/selection.py`, `src/fast_perm.py`):
+correlation filter (`corr_ridge`, `svr_rbf`), mutual-information filter (`mi_ridge`, `mi_svr`), random-forest
+permutation importance (`perm_ridge`; paper baseline `baseline_perm_rf`), group lasso selecting whole EEG
+measures (`glasso_ridge`; `glasso` uses it as the predictor). Group lasso is our own implementation (FISTA),
+checked against the optimality conditions and against the `skglm` library (`tests/test_selection.py`).
+Permutation importance uses an exact fast algorithm (only the trees using a shuffled feature are re-run:
+identical result, ~500× faster; `tests/test_fast_perm.py`).
+
+**Accuracy vs number of kept features** (`figures/selection_curve.png`, inner CV): every method's error
+decreases steadily as more features are kept; none matches ridge on all 4290 features with far fewer.
+At 1000 features the filters lose ~0.2–0.3 year; at 100 features, 0.8–1.5 years. Correlation and permutation
+rankings are the best small subsets, mutual information the worst. With the one-standard-error rule (simplest
+setting within noise of the best), the correlation filter keeps 1000–2000 features in 4 of 5 folds (+0.18 year, CI contains 0)
+and the group lasso 13–40 of the 78 measures (+0.14 year, CI contains 0).
+
+**Stability** (`figures/selection_stability.png`, mean pairwise Jaccard of the top-k sets over the 5 outer
+training sets; chance ≈ k / 2p): correlation filter 0.60–0.75 at every k; group lasso 0.5–0.8; RF permutation
+(5-fold averaged) 0.5 at k ≤ 50 dropping to 0.23 at k = 1000; the paper's single-hold-out ranking 0.45 at k = 10
+but 0.09–0.17 beyond; mutual information only 0.10–0.31. At the level of EEG measures (groups) all methods
+agree much more. The cheapest method is also the most reproducible.
+
+**Scaling** (`figures/scaling.png`, `results/scaling_extrapolation.csv`): one fit on 485 participants with
+4290 to 274,560 features (real + simulated), runtime extrapolated (power law) to the lab's ~15 million:
+
+| Method | Time grows like | Time per fit at 15M (extrapolated) | Notes |
+|---|---|---|---|
+| Correlation filter | p^1.1 | ~1 min | processes features in chunks: memory bounded by the chunk size (~0.4 GB), can stream from disk |
+| Ridge on all features (reference) | p^1.0 | ~2 min | needs the whole matrix in memory: 58 GB at 15M (float64) |
+| Group lasso, per 200 iterations | p^1.2 | ~1.5 h | needs ~3000 iterations x several penalties: days unless features are pre-screened |
+| Mutual-information filter | p^0.9 | ~2.6 h (2 cores) | parallel per feature, but sklearn's implementation copies the whole matrix |
+| Paper baseline ranking | p^1.0 | ~14 h per ranking | a nested CV needs ~30 rankings: weeks |
+
+RF permutation with sqrt(p) features per split grew slowly over this range, but the forest needs the full
+matrix in memory and its trees get slower as the number of candidate features grows; we don't extrapolate it.
+
+**Simulated embedding growth** (`figures/feature_growth.png`): more real feature groups keep helping
+(5 groups 10.3 → 20 groups 8.7 → 78 groups 7.4). If new features are uninformative, ridge and PLS on everything
+degrade (+4290 noise features: 8.7; +17,160: 9.6), while **correlation filter + ridge holds up** (8.0, then 8.2).
+With 206 participants the filter could not do this (it was worse than no selection): with more participants,
+cheap screening starts to pay off.
+
+**Tested recommendation** (`scripts/screen_glasso.py`, `figures/screen_glasso.png`, `results/screen_glasso.csv`):
+we ran screen → group lasso → ridge under the same nested CV on the real 4290 features plus simulated noise
+measures (groups of 55), up to 72,930 features. How the screen is done matters:
+
+| Total features | Ridge, all | Correlation filter + ridge | Feature-level screen + group lasso | **Measure-level screen + group lasso** |
+|---|---|---|---|---|
+| 4,290 (real only) | 7.42 | 7.49 | 7.30 | **7.30** (44 real measures kept) |
+| 21,450 (+4× noise) | 9.80 | 8.13 | 10.19 (113 noise measures kept) | **7.30** (44 real, 0 noise) |
+| 72,930 (+16× noise) | 10.92 | 8.52 | 11.01 (291 noise measures kept) | **7.32** (39 real, 0 noise) |
+
+- **Feature-level screen fails**: a noise measure often survives with 1–2 of its 55 features, a real measure
+  with dozens; the group-lasso penalty grows with √(group size), so the small noise fragments are penalised
+  less and win, and then the whole noise measure is kept. Worse than no selection.
+- **Measure-level screen works**: rank whole measures by the mean |correlation| of their features with age
+  (one pass over the data, chunkable), keep the top 60, run the group lasso on complete measures. Accuracy is
+  unchanged by 16× more (useless) features and no noise measure is ever kept; the selection step takes ~20 s.
+- Caveat: the added features are pure noise. Real new measures will be weakly informative, which is harder to
+  separate; the number of measures kept by the screen (60) was fixed, not tuned.
+
+**Recommendation for the lab's ~15M features:** screen **whole measures** by mean |correlation| with age
+(chunked, minutes, the most stable ranking), then group lasso on the surviving measures to choose which ones
+to keep, then ridge (or PLS). Random-forest permutation importance and mutual information are too slow and less
+stable for this purpose.
+
+## Interpretation and reversibility (objective 2)
+
+`scripts/interpret.py` refits each pipeline's chosen configuration per outer fold and probes it with unit
+vectors: w_j = f(e_j) − f(0) gives one weight per ORIGINAL feature for any composition of scaling, selection,
+PCA, PLS and a linear model (the "inverse transform"). A pipeline counts as **reversible** if these weights
+reproduce its test predictions exactly: linearity R² = 1.000 for every linear pipeline (ridge, PLS, PCA + ridge,
+elastic net, group lasso, filters + ridge); 0.21 for the SVR and < 0 for PLS + boosting (not reversible).
+
+- **Interpretability vs performance** (`figures/interpretability_vs_performance.png`): there is no trade-off here.
+  The most accurate pipelines are reversible; the nonlinear (non-reversible) ones are not more accurate.
+  Weight maps are fairly stable across folds (mean pairwise r: PLS 0.83, ridge 0.78), less so with selection
+  (correlation filter 0.70, group lasso + ridge 0.67, elastic net 0.60).
+- **What to interpret:** weights are not physiology; Haufe patterns are (Haufe et al. 2014). We use
+  cross-validated patterns, cov(feature, out-of-fold prediction). With 606 participants ridge chooses α ≈ 30–300
+  and no longer interpolates the training ages, but note that a model with α ≈ 0 would make its training-set
+  pattern identical to the plain feature–age correlations.
+- **All pipelines point to the same EEG measures** (rank correlation of group importance ≥ 0.98 between every
+  pair, and with the univariate age correlations): amplitude-envelope mean and variability in the delta, alpha
+  (incl. individual alpha), beta and theta bands, Hjorth activity, relative beta amplitude and beta spectral
+  entropy, then IAPF and alpha peak bandwidth (`figures/interpret_groups.png`).
+- **Matrix view** (`figures/interpret_matrix.png`): diagonal entries (one spatial pattern) are about twice as
+  age-related as off-diagonal ones (mean |r| with the prediction 0.138 vs 0.073), strongest for the first
+  patterns. Caveat: entries are tangent-space covariances of each measure across the PCA spatial patterns, so a
+  sign does not mean the measure itself is higher or lower with age (e.g. IAPF appearing does not by itself say
+  "alpha slows down"). Mapping entries to the scalp needs the lab's PCA spatial patterns.
 
 ## Next steps
 
-- **Selection (person 2)**: at the lab's target scale (~15M predictors, ~7000 features × 64×64 matrices),
-  only methods that are cheap per feature and can work on chunks of features are realistic. Measure how
-  each selection method's runtime and memory grow with the number of features (simulate bigger embeddings),
-  and how stable its selection is across folds (`results/<NAME>/selected_features.json`).
-- **Interpretation (person 3)**: map PLS / ridge weights back to features (Haufe patterns), aggregate per
-  group and per 10×10 entry, check stability across folds. Interpreting entries spatially needs the lab's
-  PCA spatial patterns. Check whether known age markers (aperiodic exponent, alpha peak frequency, alpha
-  power) carry weight.
 - **Report**: 4 pages LaTeX + ethics section + AI-usage appendix; reproducibility check on a fresh clone.
+- Ask the lab for the PCA spatial patterns (to map matrix entries to the scalp) and confirm what each covariance
+  is computed over (epochs?), so that signs can be interpreted.
+- Optional: per-participant average values of the 78 measures from the lab (direction checks against known age
+  markers such as alpha peak frequency and aperiodic exponent; does the covariance embedding add information
+  beyond averages?); stability selection; mRMR; screen -> group lasso with weakly informative simulated measures.
+
 
 ## Adding a pipeline
 
@@ -107,6 +241,7 @@ NAME = "my_method"            # results folder name
 def build_pipeline(): ...     # an sklearn Pipeline
 PARAM_GRID = {...}            # tuned in the inner loop ({} for none)
 ```
+For `--one-se`, also define `SIMPLICITY(params)` (smaller = simpler, e.g. `src.selection.simplicity_k`).
 Name the selection step `"select"` (kept features are logged per fold) and the regressor `"model"`
 (non-zero weights of sparse models are logged too). Put scaling inside the pipeline; to tune it, add
 `"scale": [StandardScaler(), "passthrough"]` to the grid. Then `python scripts/run.py <module>`.
@@ -122,13 +257,22 @@ src/                        machinery
   splits.py                 make / save / load the shared nested folds
   evaluate.py               run_nested_cv(): harness for every pipeline (time guard, progress bar, saving)
   bias.py                   brain-age bias correction (learned on training folds only)
+  selection.py              selection steps: correlation, mutual information, group lasso (+ group lasso regressor)
+  fast_perm.py              exact fast permutation importance for random forests; CV-averaged selector
 src/pipelines/              one file per method (see results table; plus baseline, stacking, dummy)
 scripts/
   run.py                    run any pipeline
   compare_results.py        summary table + comparison figure
   learning_curve.py         error vs training size
   make_splits.py            generate the shared splits (already done)
-results/<NAME>/             folds.csv, predictions.csv, selected_features.json, run_info.json (606 participants)
+  paired_compare.py         paired tests vs a reference pipeline
+  selection_curve.py        error vs number of kept features          selection_stability.py  same features across folds?
+  scaling.py                runtime / memory vs number of features    feature_growth.py (+ plot_)  simulated growth
+  interpret.py              reversibility, Haufe patterns, interpretation figures
+  screen_glasso.py          test of the recommended screen -> group lasso pipeline on simulated big embeddings
+  plot_style.py             shared figure style (colors follow the method)
+tests/                      test_selection.py, test_fast_perm.py
+results/<NAME>/             folds.csv, predictions.csv, selected_features.json, inner_scores.csv, run_info.json (606)
 results_n206/, figures_n206/  first run on 206 participants (includes the paper baseline)
 figures/                    generated figures
 ```

@@ -20,3 +20,5 @@ Thumbs.db
 
 # --- Notebooks: uncomment the next line to keep them out of the repo ---
 notebooks/
+# --- Local run logs ---
+logs/

@@ -1,0 +1,1 @@
+{"param_grid": {"select__alpha_ratio": [0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005], "model__alpha": [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0]}, "estimate": {"probe_s": 32.8052122592926, "estimated_total_s": 824.0356888941357, "n_candidates": 63, "n_fits": 1580}, "total_time_s": 902.7654912471771}

@@ -2,15 +2,20 @@
 
 Deliberate difference from the paper: importance is computed INSIDE each training set (on an internal
 hold-out of it), never on data later used for testing, so the nested-CV score is not inflated.
+
+Speed: permutation importance is computed with the exact fast method of src/fast_perm.py (only the trees that
+split on a shuffled feature are re-run): same result as sklearn's permutation_importance for the same shuffles,
+minutes instead of hours. The first 206-participant run (results_n206/) used sklearn's version.
 """
 import numpy as np
 from joblib import hash as joblib_hash
 from sklearn.base import BaseEstimator, clone
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.feature_selection import SelectorMixin
-from sklearn.inspection import permutation_importance
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
+
+from src.fast_perm import forest_permutation_importance
 
 NAME = "baseline_perm_rf"
 SEED = 42
@@ -41,12 +46,11 @@ class PermutationSelector(SelectorMixin, BaseEstimator):
         key = joblib_hash((X, y, self.val_size, self.n_repeats, self.n_estimators, self.random_state))
         if key not in _RANKING_CACHE:
             X_a, X_b, y_a, y_b = train_test_split(X, y, test_size=self.val_size, random_state=self.random_state)
-            # Single-threaded forest on purpose: parallelism goes to the permutation loop (nesting both is slower).
-            rf = RandomForestRegressor(n_estimators=self.n_estimators, n_jobs=1,
+            rf = RandomForestRegressor(n_estimators=self.n_estimators, n_jobs=-1,
                                        random_state=self.random_state).fit(X_a, y_a)
-            imp = permutation_importance(rf, X_b, y_b, scoring="neg_mean_absolute_error",
-                                         n_repeats=self.n_repeats, random_state=self.random_state, n_jobs=-1)
-            _RANKING_CACHE[key] = imp.importances_mean
+            # mean increase in MAE when each feature is shuffled (exact, only affected trees re-predicted)
+            _RANKING_CACHE[key] = forest_permutation_importance(rf, X_b, y_b, n_repeats=self.n_repeats,
+                                                                random_state=self.random_state)
         return _RANKING_CACHE[key]
 
     def fit(self, X, y):
@@ -82,3 +86,8 @@ PARAM_GRID = {
     "select__k": [10, 50, 200, 1000, "all"],
     "model__max_features": ["sqrt", 1.0],
 }
+
+
+def SIMPLICITY(params):  # for --one-se: fewer kept features = simpler
+    k = params.get("select__k", "all")
+    return float("inf") if k == "all" else float(k)
