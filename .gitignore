@@ -22,3 +22,12 @@ Thumbs.db
 notebooks/
 # --- Local run logs ---
 logs/
+# --- LaTeX build files (report/) ---
+report/*.aux
+report/*.log
+report/*.bbl
+report/*.blg
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz

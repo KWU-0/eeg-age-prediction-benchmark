@@ -1,0 +1,8 @@
+measure,description,expected_direction,spearman_rho,p_value,matches
+iapf,individual alpha peak frequency (alpha slowing),-,-0.07961734435917409,0.05011166526685305,False
+aperiodic_exponent,aperiodic 1/f exponent (spectrum flattens),-,-0.23488434519054313,4.848379160051477e-09,True
+envelopemean_alpha,alpha amplitude envelope,-,-0.24832181522500954,5.730609288139371e-10,True
+fooofed_pow_alpha,periodic alpha power,-,-0.1527264130810299,0.0001606014738906367,True
+iapp,individual alpha peak power,-,-0.18075149046859584,7.558795913172251e-06,True
+relative_amplitude_beta,relative beta amplitude,+,0.32300741455814774,3.501304649871031e-16,True
+relative_amplitude_theta,relative theta amplitude,-,-0.11472091177782068,0.0046898030754845095,True

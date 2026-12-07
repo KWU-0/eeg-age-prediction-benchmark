@@ -1,1 +1,1 @@
-{"param_grid": {"model__alpha_ratio": [0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005]}, "estimate": {"probe_s": 11.850072860717773, "estimated_total_s": 306.12688223520917, "n_candidates": 9, "n_fits": 230}, "total_time_s": 200.0944221019745}
+{"param_grid": {"model__alpha_ratio": [0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005]}, "estimate": {"probe_s": 21.633207082748413, "estimated_total_s": 558.8578496376673, "n_candidates": 9, "n_fits": 230}, "total_time_s": 617.462560415268}

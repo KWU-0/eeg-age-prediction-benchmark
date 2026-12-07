@@ -47,12 +47,18 @@ unless the dataset changes again (then all results must be rerun).
 **606 adults (20–70 years)** with both an embedding and an age (first version: 206, only participants
 recorded in both sessions). Each embedding has 4290 features = **78 feature groups × 55**. Column
 `<group>_emb<t>`: the 55 values of a group are the upper triangle (row by row) of a symmetric **10×10
-tangent-space covariance matrix**, confirmed by the lab. The 10 dimensions are **not regions**: they are
-the first 10 principal components of the average covariance matrix over participants (spatial patterns,
-dimension 0 = largest variance). A diagonal entry = activity along one pattern, an off-diagonal entry =
-co-variation between two patterns. `feature_table()` in `src/data.py` maps every feature to (group, i, j).
+tangent-space covariance matrix**, confirmed by the lab. For each measure, the covariance is computed **over
+epochs** across electrodes (confirmed), then reduced by a **measure-specific PCA** to 10 spatial components
+(computed on the average covariance matrix; 10 = smallest rank over participants). So the 10 dimensions are
+**not regions**, and component i of one measure is not the same scalp pattern as component i of another.
+A diagonal entry = how much the measure varies over epochs along one component, an off-diagonal entry =
+co-variation of two components. `feature_table()` in `src/data.py` maps every feature to (group, i, j).
+The PCA loadings (10 x 64 electrodes per measure) are in `data/PCA_components/<measure>.csv`.
 Note: the PCA and the tangent-space reference were computed on all participants (small train/test overlap,
 to mention as a limitation).
+
+Also from the lab: `data/dortmund_eeg_RawAVG_embeddings_ses-1.csv`, each participant's **average value** of the
+78 measures (median over epochs, mean over electrodes); used by `scripts/averages_check.py`.
 
 ## Evaluation protocol
 
@@ -82,7 +88,9 @@ All on the same splits; Δ = difference in MAE vs `ridge_raw` on the same partic
 
 | Pipeline | What it is | MAE (years) | R² | Δ vs ridge_raw [95% CI] |
 |---|---|---|---|---|
-| `glasso_ridge` | group lasso keeps whole EEG measures (23–50 of 78), then ridge | 7.31 ± 0.22 | 0.58 | −0.14 [−0.31, 0.03] |
+| `glasso_ridge` | relaxed group lasso: group lasso keeps whole EEG measures (23–50 of 78), ridge refits them | 7.31 ± 0.22 | 0.58 | −0.14 [−0.31, 0.03] |
+| `embedding_avg_ridge` | ridge on the embedding + the 78 measure averages | 7.59 ± 0.24 | 0.57 | +0.15 [−0.09, 0.38] |
+| `avg78_ridge` | ridge on the 78 measure averages only (no embedding) | 9.01 ± 0.39 | 0.40 | +1.57 [1.05, 2.06] |
 | `pls` | partial least squares (raw features chosen in every fold) | 7.36 ± 0.17 | 0.58 | −0.09 [−0.26, 0.08] |
 | `mi_ridge` | mutual-information filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
 | `perm_ridge` | RF permutation filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
@@ -219,18 +227,31 @@ elastic net, group lasso, filters + ridge); 0.21 for the SVR and < 0 for PLS + b
   entropy, then IAPF and alpha peak bandwidth (`figures/interpret_groups.png`).
 - **Matrix view** (`figures/interpret_matrix.png`): diagonal entries (one spatial pattern) are about twice as
   age-related as off-diagonal ones (mean |r| with the prediction 0.138 vs 0.073), strongest for the first
-  patterns. Caveat: entries are tangent-space covariances of each measure across the PCA spatial patterns, so a
-  sign does not mean the measure itself is higher or lower with age (e.g. IAPF appearing does not by itself say
-  "alpha slows down"). Mapping entries to the scalp needs the lab's PCA spatial patterns.
+  components. The lab independently found the diagonal values to be the most reliable over a 5-year follow-up,
+  which suggests the less noisy variance estimates drive performance. Caveat: each measure has its own PCA, so
+  this figure averages entry (i, j) over different scalp patterns; and entries are covariances over epochs, so a
+  sign does not say the measure's average level is higher or lower with age.
+- **Scalp maps** (`scripts/scalp_maps.py`, `figures/scalp_maps.png`): the cross-validated pattern of each
+  measure's diagonal entries, projected through its PCA loadings onto the 64 electrodes
+  (m_e = sum_i a_ii U_ei^2). For the six most age-related measures (delta and alpha amplitude envelopes, beta
+  envelope mean, Hjorth activity), the age information sits over **parieto-occipital electrodes (PO7/PO8)**, where
+  these measures vary less over epochs in participants predicted older. Approximate: the projection ignores the
+  tangent-space reference.
+- **Embedding vs averages** (`scripts/averages_check.py`): ridge on the 78 measure averages reaches 9.01 years
+  vs 7.45 for the embedding (corrected t-test, Holm p = 0.03); adding the averages to the embedding does not help
+  (7.59). The covariance embedding carries much more age information than average levels.
+- **Known age markers** (average values, Spearman with age, `results/age_markers.csv`, `figures/age_markers.png`):
+  aperiodic exponent −0.23, alpha envelope −0.25, periodic alpha power −0.15, alpha peak power −0.18, relative beta
+  +0.32, relative theta −0.11 (all p < 0.01, expected directions); alpha peak frequency −0.08 (p = 0.05, expected
+  direction but weak). Many measures change non-linearly with age (lab's caution), so these are sanity checks,
+  not a developmental analysis.
 
 ## Next steps
 
-- **Report**: 4 pages LaTeX + ethics section + AI-usage appendix; reproducibility check on a fresh clone.
-- Ask the lab for the PCA spatial patterns (to map matrix entries to the scalp) and confirm what each covariance
-  is computed over (epochs?), so that signs can be interpreted.
-- Optional: per-participant average values of the 78 measures from the lab (direction checks against known age
-  markers such as alpha peak frequency and aperiodic exponent; does the covariance embedding add information
-  beyond averages?); stability selection; mRMR; screen -> group lasso with weakly informative simulated measures.
+- **Report**: `report/` (LaTeX, IEEE two-column, Overleaf-ready: upload the folder as a zip). Fill in the
+  author names and host lab (TODO in `main.tex`) and adapt the AI-usage appendix. Figures are regenerated from the
+  saved results by `python scripts/report_figures.py`.
+- Optional: stability selection; mRMR; screen -> group lasso with weakly informative simulated measures.
 
 
 ## Adding a pipeline
@@ -270,6 +291,10 @@ scripts/
   scaling.py                runtime / memory vs number of features    feature_growth.py (+ plot_)  simulated growth
   interpret.py              reversibility, Haufe patterns, interpretation figures
   screen_glasso.py          test of the recommended screen -> group lasso pipeline on simulated big embeddings
+  averages_check.py         embedding vs the lab's measure averages; known age-marker directions
+  scalp_maps.py             age patterns projected onto the electrodes (needs mne)
+  report_figures.py         figures for the report (report/figures/)
+report/                     the report: main.tex, references.bib, figures/ (Overleaf-ready)
   plot_style.py             shared figure style (colors follow the method)
 tests/                      test_selection.py, test_fast_perm.py
 results/<NAME>/             folds.csv, predictions.csv, selected_features.json, inner_scores.csv, run_info.json (606)
