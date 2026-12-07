@@ -1,4 +1,7 @@
-"""Group lasso as a group SELECTOR, then ridge on the kept groups (two steps, "relaxed" group lasso).
+"""Relaxed group lasso: group lasso as a group SELECTOR, then ridge on the kept groups (two steps).
+
+"Relaxed" as in the relaxed lasso (Meinshausen 2007): the penalised model selects, an unpenalised (here lightly
+ridge-penalised) refit then removes the selection model's extra shrinkage of the kept weights.
 
 The group lasso picks which EEG measures to keep; ridge then refits them without the group lasso's strong
 shrinkage. Compare with glasso (same selection, no refit) and structured_ridge (groups ranked by mean
