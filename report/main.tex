@@ -185,7 +185,8 @@ with spreads from $4\cdot10^{-5}$ to 110 against 0.24--2.6 for the embedding) to
 years, whereas rescaling the averages to the embedding's spread on training data gives 7.29 years.
 Redundancy is not handled: the screen scores measures independently, so near-duplicate measures pass together and
 can crowd out different ones, and the group lasso has no reason to drop exact copies. Large libraries such as
-hctsa~\cite{fulcher2017} are highly redundant, which led to reduced sets such as catch22~\cite{lubba2019}. Even our
+hctsa~\cite{fulcher2017} are highly redundant; reduced sets such as catch22~\cite{lubba2019} were derived from
+them by clustering features that behave similarly and keeping representatives. Even our
 78 measures contain near-duplicates: beta spectral entropy and relative beta amplitude (mean $|r|$ of matching
 entries 0.96; 6 of 3003 pairs above 0.8).
 
@@ -239,10 +240,13 @@ results may not transfer to other populations, devices or ages. The computationa
 
 \section{Conclusion}
 Ridge and PLS on the full embedding predict adult age to about 7.4 years and are fully reversible. For the lab's
-growth to millions of features, we recommend (1) bringing new features to comparable scales, (2) clustering
-near-duplicate measures (e.g.\ $|r| > 0.95$) and keeping one representative per cluster (not tested here),
-(3) screening whole measures by their correlation with age, then (4) a group lasso and ridge: in our tests steps
-1, 3 and 4 are accurate, stable, fast and ignore uninformative measures. Code, results and
+growth to millions of features, we recommend (1) bringing new feature families to comparable scales;
+(2) removing near-duplicate measures (e.g.\ $|r| > 0.95$ between measure summaries) and, optionally, clustering
+measures at a lower threshold and keeping the most age-related measure per cluster, so that similar measures
+cannot crowd out different ones; (3) screening whole measures by their correlation with age; (4) a group lasso to
+choose among the survivors (it does not reliably remove redundancy itself), then ridge or PLS. Steps 1, 3 and 4
+were tested here and are accurate, stable and fast; step 2 is a reasoned but untested addition. Representatives
+are real measures rather than PCA components, which keeps the pipeline interpretable. Code, results and
 figures are in the team repository.
 
 \bibliographystyle{IEEEtran}

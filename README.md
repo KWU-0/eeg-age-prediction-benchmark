@@ -208,16 +208,21 @@ must be brought to comparable scales before a scale-dependent selection such as 
 
 **Redundancy is not handled** by this pipeline: the screen scores each measure independently, so near-duplicate
 measures pass together (and can crowd out different ones), and the group lasso has no reason to drop exact copies.
-Large feature libraries such as hctsa are highly redundant (catch22 was derived from them by clustering similar
-features). Already among our 78 measures, beta spectral entropy and relative beta amplitude are near-duplicates
+Large feature libraries such as hctsa are highly redundant (catch22 was derived from them by clustering features
+that behave similarly and keeping representatives). Already among our 78 measures, beta spectral entropy and relative beta amplitude are near-duplicates
 (mean |corr| of matching entries 0.96; 1 pair > 0.95, 2 > 0.9, 6 > 0.8 out of 3003).
 
-**Recommendation for the lab's ~15M features:** (1) bring new features to comparable scales (e.g. rescale each
-feature family on training data); (2) cluster near-duplicate measures (correlation between measures, e.g. > 0.95)
-and keep one representative per cluster (cheap: per measure, not per feature; recommended, not tested here);
-(3) screen **whole measures** by mean |correlation| with age (chunked, minutes, the most stable ranking); (4) group
-lasso on the surviving measures to choose which ones to keep, then ridge (or PLS). Random-forest permutation
-importance and mutual information are too slow and less stable for this purpose.
+**Recommendation for the lab's ~15M features:**
+1. Bring new feature families to comparable scales (e.g. rescale each family on training data). *Tested.*
+2. Remove near-duplicate measures (correlation between measure summaries, e.g. > 0.95; cheap: per measure, not
+   per feature) and, optionally, cluster measures at a lower threshold and keep the most age-related measure per
+   cluster, so similar measures cannot crowd out different ones. Keep real measures as representatives, not PCA
+   components, to stay interpretable. *Not tested here.*
+3. Screen **whole measures** by mean |correlation| with age (chunked, minutes, the most stable ranking). *Tested.*
+4. Group lasso to choose among the surviving measures (it does not reliably remove redundancy itself, hence
+   step 2), then ridge or PLS. *Tested.*
+
+Random-forest permutation importance and mutual information are too slow and less stable for this purpose.
 
 ## Interpretation and reversibility (objective 2)
 
