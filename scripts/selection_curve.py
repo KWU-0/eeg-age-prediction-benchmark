@@ -99,3 +99,5 @@ if __name__ == "__main__":
     (ROOT / "figures").mkdir(exist_ok=True)
     fig.savefig(ROOT / "figures" / "selection_curve.png")
     print(allc.round(3).to_string(index=False))
+    from report_figures import make
+    make("selection_curve")                       # the same data, at the report's column width

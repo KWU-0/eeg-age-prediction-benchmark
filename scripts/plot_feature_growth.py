@@ -34,3 +34,12 @@ b.set_xticks([4.29, 8.58, 21.45]); b.set_xticklabels(["4.3", "8.6", "21.5"])
 b.legend(frameon=False, fontsize=8, loc="upper left")
 a.set_ylim(6.8, DUMMY + 0.6)
 fig.tight_layout(); fig.savefig(ROOT / "figures" / "feature_growth.png", dpi=200)
+
+# report version: learning curve (learning_curve.py) + growth with real measures, at the report's column width
+import sys
+sys.path.insert(0, str(ROOT / "scripts"))
+if (ROOT / "results" / "learning_curve_ridge_raw.csv").exists():
+    from report_figures import make
+    make("data_vs_measures")
+else:
+    print("run scripts/learning_curve.py ridge_raw first for the report figure data_vs_measures.pdf")

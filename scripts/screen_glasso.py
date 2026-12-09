@@ -138,6 +138,8 @@ def plot(out):
     ax.legend(fontsize=7.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
     fig.tight_layout()
     fig.savefig(ROOT / "figures" / "screen_glasso.png")
+    from report_figures import make
+    make("screen_test")                           # the same data, at the report's column width
 
 
 if __name__ == "__main__":

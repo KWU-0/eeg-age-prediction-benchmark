@@ -1,8 +1,13 @@
 """Figures for the 4-page report (report/figures/*.pdf), drawn at IEEE column width from the saved results.
 
+Each analysis script calls make(<name>) at its end, so running the analysis also writes its report figure:
+    selection_curve.py -> selection_curve.pdf     screen_glasso.py -> screen_test.pdf
+    interpret.py       -> measures.pdf            plot_feature_growth.py -> data_vs_measures.pdf
+                                                   (also uses learning_curve.py's results/learning_curve_ridge_raw.csv)
+To redraw all four at once from the saved results:
     python scripts/report_figures.py
 Needs results/selection_curve.csv, results/screen_glasso.csv, results/oof_patterns_groups.csv,
-results/ridge_raw/inner_scores.csv (and figures/scalp_maps.pdf from scalp_maps.py, copied as is).
+results/ridge_raw/inner_scores.csv.
 """
 import shutil
 import sys
@@ -92,11 +97,47 @@ def group_importance(n=12):
     fig.savefig(OUT / "measures.pdf")
 
 
+def data_vs_measures():
+    """(a) learning curve of ridge_raw: MAE vs number of training participants; (b) MAE vs number of real
+    measures used (random subsets of the 78, 3 draws each; feature_growth.py)."""
+    lc = pd.read_csv(ROOT / "results" / "learning_curve_ridge_raw.csv")
+    g = lc.groupby("fraction").agg(n=("n_train", "mean"), mae=("mae", "mean"), sd=("mae", "std"),
+                                   dummy=("mae_dummy", "mean"))
+    fg = pd.read_csv(ROOT / "results" / "feature_growth.csv")
+    fg = fg[fg.experiment == "real_groups"].groupby("n_groups").mae.agg(["mean", "std"]).fillna(0)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.75), sharey=True)
+    a.errorbar(g.n, g.mae, yerr=g.sd, color=ps.PALETTE[0], marker="o", ms=2.5, lw=1.4, capsize=2)
+    a.set_xlabel("Training participants")
+    a.set_ylabel("MAE (years)")
+    a.set_title("(a) more participants", loc="left")
+    b.errorbar(fg.index, fg["mean"], yerr=fg["std"], color=ps.PALETTE[0], marker="o", ms=2.5, lw=1.4, capsize=2)
+    b.set_xlabel("Measures used (of 78)")
+    b.set_title("(b) more measures", loc="left")
+    b.set_xticks([5, 20, 40, 78])
+    for ax in (a, b):
+        ax.axhline(g.dummy.mean(), color="#666666", lw=0.8, ls="--")
+    a.text(g.n.min(), g.dummy.mean() - 0.15, "mean-age guess", fontsize=5.5, color="#666666", va="top")
+    fig.tight_layout(pad=0.3)
+    fig.savefig(OUT / "data_vs_measures.pdf")
+
+
+MAKERS = {"selection_curve": lambda: selection_curve(), "screen_test": lambda: screen_test(),
+          "measures": lambda: group_importance(), "data_vs_measures": lambda: data_vs_measures()}
+
+
+def make(name):
+    """Draw one report figure (called at the end of the analysis script that produced its data)."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    style()
+    MAKERS[name]()
+    print(f"report figure written: report/figures/{name}.pdf")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     style()
     selection_curve()
     screen_test()
     group_importance()
-    shutil.copy(ROOT / "figures" / "scalp_maps.pdf", OUT / "scalp_maps.pdf")
+    data_vs_measures()
     print("written:", sorted(p.name for p in OUT.iterdir()))

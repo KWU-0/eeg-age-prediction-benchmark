@@ -173,3 +173,5 @@ if __name__ == "__main__":
     ax.set_title("Interpretability vs performance (filled = exactly reversible)", loc="left", fontsize=9.5)
     fig.tight_layout()
     fig.savefig(ROOT / "figures" / "interpretability_vs_performance.png")
+    from report_figures import make
+    make("measures")                              # report version of the top-measures figure
