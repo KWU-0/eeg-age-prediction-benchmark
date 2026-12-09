@@ -59,14 +59,15 @@ inner-loop training data. The primary metric is the mean absolute error (MAE); w
 \emph{bias slope} (slope of predicted on true age). Because every pipeline predicts the same participants, pipelines
 are compared pairwise: a bootstrap 95\% interval of the MAE difference, and the corrected resampled $t$-test of
 Nadeau and Bengio~\cite{nadeau2003} on per-fold differences, which accounts for overlapping training sets, with Holm
-correction~\cite{holm1979} over the $\sim$20 comparisons.
+correction~\cite{holm1979} over the $\sim$20 comparisons. All results were reproduced exactly on a second
+machine from the shared code and splits.
 
 \subsection{Pipelines}
 Following the lab, regularised models (ridge, elastic net, group lasso) and PLS stand alone; every other pipeline
 has two steps, \emph{feature selection} then \emph{regression}. Selection steps: a correlation filter (top $k$ by
 $|r|$ with age, computed in chunks), a mutual-information filter~\cite{kraskov2004}, random-forest permutation
 importance (averaged over internal folds; computed exactly by re-predicting only the trees that split on the
-permuted feature), and a group lasso~\cite{yuan2006} that keeps or drops whole measures (our FISTA
+permuted feature, which gives the same result as the standard computation about 500 times faster), and a group lasso~\cite{yuan2006} that keeps or drops whole measures (our FISTA
 implementation~\cite{beck2009}, checked against its optimality conditions). Regressors: ridge, PLS, RBF support
 vector regression, gradient boosting and random forests~\cite{breiman2001}. Group lasso followed by ridge is a
 \emph{relaxed} group lasso~\cite{meinshausen2007}: the group lasso selects measures, ridge refits them without its
@@ -123,9 +124,20 @@ matrix features add nothing. A permutation-importance ranking followed by ridge 
 not the selection, costs the 2 years. Z-scoring worsens ridge by 0.33 years (per-participant test, Holm $p = 0.009$;
 not significant with the stricter fold-level test), suggesting that the tangent-space scale is informative.
 All models pull predictions toward the mean age (bias slope 0.57); correcting this on training data gives a slope
-of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. Going from the
-first 206 to all 606 participants improved every model (ridge: 8.07 to 7.45 years), and the learning curve has not
-flattened.
+of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. In terms of $R^2$, which is less dependent on the age range than the MAE, our best pipelines (0.58) are close to the
+0.46 reported by~\cite{naifeh2025} on children, whereas their method reaches only 0.38 on our adults.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/data_vs_measures.pdf}
+\caption{Ridge on raw features: (a) error vs number of training participants (random subsets of each outer
+training set, 3 repeats); (b) error vs number of real measures used (random subsets, 3 draws). Mean $\pm$ SD.}
+\label{fig:data}
+\end{figure}
+The main limit is the amount of data (Fig.~\ref{fig:data}). Going from the first 206 to all 606 participants improved
+every model (ridge: 8.07 to 7.45 years), and within our data the error still falls from 9.3 years with 97 training
+participants to 7.4 with 485, without a plateau. Real measures also keep helping: 5 random measures give 10.3 years,
+40 give 8.0 and all 78 give 7.4.
 
 \subsection{Feature selection}
 \begin{figure}[t]
@@ -226,7 +238,8 @@ tests conservative (a tie means no evidence of a difference); the PCA and tangen
 all participants (a small unsupervised overlap between training and test data); costs beyond 275{,}000 features are
 extrapolated and the simulated measures are pure noise, whereas real new measures will be weakly informative;
 locating the age information on the scalp would need a projection that accounts for the PCA and the tangent-space
-reference.
+reference. Future work: test the deduplication step on simulated redundant measures, and compare it with
+redundancy-aware selection such as mRMR or stability selection, which we considered but did not run.
 
 \section{Ethical considerations}
 The data are EEG recordings and ages of volunteers from a published open dataset~\cite{getzmann2024}, provided to us
