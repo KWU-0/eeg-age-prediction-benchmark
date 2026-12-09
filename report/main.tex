@@ -27,8 +27,8 @@ PLS) reach a mean absolute error of 7.4 years ($R^2 = 0.58$), while the referenc
 permutation importance with a random forest, reaches 9.4 years. No feature-selection method significantly improves on
 all-feature models at the current size, but a measure-level correlation screen followed by a group lasso keeps the error at
 7.3 years when 16 times more uninformative measures are added and scales to the lab's planned 15 million features.
-All linear pipelines are exactly reversible and as accurate as non-linear ones; their predictions rely on the
-variance terms of amplitude measures over posterior electrodes.
+All linear pipelines are exactly reversible and as accurate as non-linear ones; their predictions rely mainly on
+the variance terms of amplitude measures.
 \end{abstract}
 
 \section{Introduction}
@@ -83,8 +83,7 @@ any composition of scaling, selection, PCA, PLS and linear model. We call a pipe
 $f(0) + Xw$ reproduces its test predictions ($R^2 = 1$). Since weights of correlated features are not interpretable
 on their own, we interpret cross-validated Haufe patterns~\cite{haufe2014},
 $a_j = \mathrm{cov}(x_j, \hat y_{\mathrm{oof}})/\mathrm{var}(\hat y_{\mathrm{oof}})$, computed from out-of-fold
-predictions. Scalp maps project the pattern of a measure's diagonal entries through its PCA loadings $U$:
-$m_e = \sum_i a_{ii} U_{ei}^2$, drawn with MNE-Python~\cite{gramfort2013}.
+predictions.
 
 \section{Results}
 \subsection{Benchmark}
@@ -181,6 +180,14 @@ whose entries have the highest mean $|r|$ with age), followed by a group lasso a
 39--44 real measures and no noise measure, and selects in about 20\,s. Screening single \emph{features} instead
 fails (11.0 years): noise measures survive as one or two lucky features, and the group-lasso penalty, which grows
 with group size, favours such fragments.
+The pipeline also needs comparable feature scales: adding each measure's average value (informative but redundant,
+with spreads from $4\cdot10^{-5}$ to 110 against 0.24--2.6 for the embedding) to its group raises the error to 7.72
+years, whereas rescaling the averages to the embedding's spread on training data gives 7.29 years.
+Redundancy is not handled: the screen scores measures independently, so near-duplicate measures pass together and
+can crowd out different ones, and the group lasso has no reason to drop exact copies. Large libraries such as
+hctsa~\cite{fulcher2017} are highly redundant, which led to reduced sets such as catch22~\cite{lubba2019}. Even our
+78 measures contain near-duplicates: beta spectral entropy and relative beta amplitude (mean $|r|$ of matching
+entries 0.96; 6 of 3003 pairs above 0.8).
 
 \subsection{Interpretation}
 Every linear pipeline is exactly reversible ($R^2 = 1.000$ between its predictions and $f(0) + Xw$), whereas the
@@ -198,21 +205,16 @@ off-diagonal entries.}
 All pipelines rank the measures alike (rank correlation $\geq 0.98$). Predictions follow amplitude-envelope
 measures in the delta, alpha and beta bands and Hjorth activity (Fig.~\ref{fig:measures}). Diagonal entries are
 about twice as age-related as off-diagonal ones (mean $|r|$ 0.138 vs 0.073), consistent with the lab's observation
-that variance terms are the most reliable over a 5-year follow-up. The scalp maps (Fig.~\ref{fig:scalp}) locate
-this information over parieto-occipital electrodes, where these measures vary less over epochs in participants
-predicted older. The embedding carries more age information than the measures' average levels (9.01 vs 7.45 years;
+that variance terms are the most reliable over a 5-year follow-up. We also projected these patterns onto the
+electrodes through each measure's PCA loadings ($m_e = \sum_i a_{ii} U_{ei}^2$, MNE-Python~\cite{gramfort2013}),
+but a control shows that the maps reproduce the PCA's own spatial footprint (spatial correlation $|r| \geq 0.98$
+with equal-weight maps, and $\geq 0.93$ with maps from shuffled predictions), so we draw no spatial conclusion.
+The embedding carries more age information than the measures' average levels (9.01 vs 7.45 years;
 both together 7.59). The averages also follow known trends: the aperiodic exponent decreases (Spearman
 $\rho = -0.23$)~\cite{voytek2015}, alpha amplitude decreases ($-0.25$), relative beta amplitude increases ($+0.32$),
 and the alpha peak frequency decreases only weakly ($-0.08$, $p = 0.05$)~\cite{klimesch1999}; several measures change
 non-linearly with age, so these are sanity checks only.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/scalp_maps.pdf}
-\caption{Approximate scalp maps of the age pattern of the six most age-related measures: diagonal entries projected
-through each measure's PCA loadings, each map scaled to its maximum.}
-\label{fig:scalp}
-\end{figure*}
 
 \section{Discussion and limitations}
 On 606 participants, the age signal of the embedding is linear and distributed: simple regularised models on all
@@ -221,8 +223,9 @@ method, is the main limit. Feature selection matters for scale, not accuracy: a 
 is fast, stable and robust to many uninformative measures. Limitations: a single 5-fold partition makes the corrected
 tests conservative (a tie means no evidence of a difference); the PCA and tangent-space reference were computed on
 all participants (a small unsupervised overlap between training and test data); costs beyond 275{,}000 features are
-extrapolated and the simulated measures are pure noise, whereas real new measures will be weakly informative; the
-scalp maps ignore the tangent-space reference and are approximate.
+extrapolated and the simulated measures are pure noise, whereas real new measures will be weakly informative;
+locating the age information on the scalp would need a projection that accounts for the PCA and the tangent-space
+reference.
 
 \section{Ethical considerations}
 The data are EEG recordings and ages of volunteers from a published open dataset~\cite{getzmann2024}, provided to us
@@ -236,8 +239,10 @@ results may not transfer to other populations, devices or ages. The computationa
 
 \section{Conclusion}
 Ridge and PLS on the full embedding predict adult age to about 7.4 years and are fully reversible. For the lab's
-growth to millions of features, we recommend screening whole measures by their correlation with age, then a group
-lasso and ridge: in our tests it is accurate, stable, fast and ignores uninformative measures. Code, results and
+growth to millions of features, we recommend (1) bringing new features to comparable scales, (2) clustering
+near-duplicate measures (e.g.\ $|r| > 0.95$) and keeping one representative per cluster (not tested here),
+(3) screening whole measures by their correlation with age, then (4) a group lasso and ridge: in our tests steps
+1, 3 and 4 are accurate, stable, fast and ignore uninformative measures. Code, results and
 figures are in the team repository.
 
 \bibliographystyle{IEEEtran}

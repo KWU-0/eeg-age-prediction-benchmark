@@ -200,10 +200,24 @@ measures (groups of 55), up to 72,930 features. How the screen is done matters:
 - Caveat: the added features are pure noise. Real new measures will be weakly informative, which is harder to
   separate; the number of measures kept by the screen (60) was fixed, not tuned.
 
-**Recommendation for the lab's ~15M features:** screen **whole measures** by mean |correlation| with age
-(chunked, minutes, the most stable ranking), then group lasso on the surviving measures to choose which ones
-to keep, then ridge (or PLS). Random-forest permutation importance and mutual information are too slow and less
-stable for this purpose.
+**Feature scales matter** (`scripts/averages_robust.py`, `results/averages_robust.csv`): adding each measure's
+average value (`data/dortmund_eeg_RawAVG_embeddings_ses-1.csv`, spreads 4e-5 to 110 vs 0.24-2.6 for the embedding)
+to its group breaks the pipeline (7.72 years, 28-39 measures kept) unless the averages are first rescaled to the
+embedding's spread on training data (7.29 years, same as without them). New feature families (e.g. from hctsa)
+must be brought to comparable scales before a scale-dependent selection such as the group lasso.
+
+**Redundancy is not handled** by this pipeline: the screen scores each measure independently, so near-duplicate
+measures pass together (and can crowd out different ones), and the group lasso has no reason to drop exact copies.
+Large feature libraries such as hctsa are highly redundant (catch22 was derived from them by clustering similar
+features). Already among our 78 measures, beta spectral entropy and relative beta amplitude are near-duplicates
+(mean |corr| of matching entries 0.96; 1 pair > 0.95, 2 > 0.9, 6 > 0.8 out of 3003).
+
+**Recommendation for the lab's ~15M features:** (1) bring new features to comparable scales (e.g. rescale each
+feature family on training data); (2) cluster near-duplicate measures (correlation between measures, e.g. > 0.95)
+and keep one representative per cluster (cheap: per measure, not per feature; recommended, not tested here);
+(3) screen **whole measures** by mean |correlation| with age (chunked, minutes, the most stable ranking); (4) group
+lasso on the surviving measures to choose which ones to keep, then ridge (or PLS). Random-forest permutation
+importance and mutual information are too slow and less stable for this purpose.
 
 ## Interpretation and reversibility (objective 2)
 
@@ -231,12 +245,13 @@ elastic net, group lasso, filters + ridge); 0.21 for the SVR and < 0 for PLS + b
   which suggests the less noisy variance estimates drive performance. Caveat: each measure has its own PCA, so
   this figure averages entry (i, j) over different scalp patterns; and entries are covariances over epochs, so a
   sign does not say the measure's average level is higher or lower with age.
-- **Scalp maps** (`scripts/scalp_maps.py`, `figures/scalp_maps.png`): the cross-validated pattern of each
-  measure's diagonal entries, projected through its PCA loadings onto the 64 electrodes
-  (m_e = sum_i a_ii U_ei^2). For the six most age-related measures (delta and alpha amplitude envelopes, beta
-  envelope mean, Hjorth activity), the age information sits over **parieto-occipital electrodes (PO7/PO8)**, where
-  these measures vary less over epochs in participants predicted older. Approximate: the projection ignores the
-  tangent-space reference.
+- **Scalp maps: not informative** (`scripts/scalp_maps.py`, control in `scripts/scalp_maps_control.py`,
+  `figures/scalp_maps_control.png`). Projecting each measure's diagonal age pattern through its PCA loadings
+  (m_e = sum_i a_ii U_ei^2) gives maps concentrated over parieto-occipital electrodes, but they are mirror images of
+  the PCA's own footprint with equal weights (spatial |r| >= 0.98) and match maps from shuffled predictions
+  (|r| >= 0.93), and their posterior focus is no larger than under shuffling. The maps show the shape of the PCA,
+  not where the age information is, so we draw no spatial conclusion. A meaningful map would need a projection
+  that accounts for the tangent-space reference.
 - **Embedding vs averages** (`scripts/averages_check.py`): ridge on the 78 measure averages reaches 9.01 years
   vs 7.45 for the embedding (corrected t-test, Holm p = 0.03); adding the averages to the embedding does not help
   (7.59). The covariance embedding carries much more age information than average levels.
@@ -293,6 +308,8 @@ scripts/
   screen_glasso.py          test of the recommended screen -> group lasso pipeline on simulated big embeddings
   averages_check.py         embedding vs the lab's measure averages; known age-marker directions
   scalp_maps.py             age patterns projected onto the electrodes (needs mne)
+  scalp_maps_control.py     control: are the scalp maps just the PCA's footprint? (yes)
+  averages_robust.py        recommended pipeline with the measure averages added (raw vs rescaled)
   report_figures.py         figures for the report (report/figures/)
 report/                     the report: main.tex, references.bib, figures/ (Overleaf-ready)
   plot_style.py             shared figure style (colors follow the method)
