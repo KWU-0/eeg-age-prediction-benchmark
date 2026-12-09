@@ -270,7 +270,8 @@ elastic net, group lasso, filters + ridge); 0.21 for the SVR and < 0 for PLS + b
 
 - **Report**: `report/` (LaTeX, IEEE two-column, Overleaf-ready: upload the folder as a zip). Fill in the
   author names and host lab (TODO in `main.tex`) and adapt the AI-usage appendix. Figures are regenerated from the
-  saved results by `python scripts/report_figures.py`.
+  saved results: each analysis script writes its report figure when it runs (`selection_curve.py`,
+  `screen_glasso.py`, `interpret.py`, `plot_feature_growth.py`), and `python scripts/report_figures.py` redraws all four.
 - Optional: stability selection; mRMR; screen -> group lasso with weakly informative simulated measures.
 
 
