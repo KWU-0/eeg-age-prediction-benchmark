@@ -127,8 +127,8 @@ The paper reports R² 0.46 on children (5–18 years); R² depends on the age ra
 What we learned:
 - **The top ~15 pipelines are a statistical tie.** With the corrected t-test and Holm correction, no pipeline
   differs from ridge_raw except the paper baseline (Holm p = 0.009), ridge on the measure averages alone
-  (p = 0.03) and the mean-age guess (p = 0.006), all worse. Holm p-values here are over the 23 comparisons in
-  `results/paired_vs_ridge_raw.csv`; the report, written with ~20, gives slightly smaller ones (e.g. 0.008).
+  (p = 0.03) and the mean-age guess (p = 0.006), all worse (Holm over the 23 comparisons in
+  `results/paired_vs_ridge_raw.csv`).
   `glasso_ridge` is numerically best, but its lead is not significant (corrected p = 0.26, Holm 1.0; vs PLS:
   −0.05 [−0.26, 0.16]), and in the inner CV it is not better than ridge on all features (selection curve below).
   With 5 folds the corrected test is conservative: "tie" means no evidence of a difference.
