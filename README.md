@@ -1,6 +1,8 @@
 # EEG-based age prediction — pipeline benchmark
 
-CS-433 Machine Learning (EPFL, fall 2026) — ML4Science project with a host lab. Deadline: Dec 17, 16:00.
+CS-433 Machine Learning (EPFL, fall 2026) — ML4Science project with the Psychophysics and Neural Dynamics Lab (CHUV).
+Karl Uriot, Miray Tümer, Erik Maffei. Report: *Benchmarking Supervised Pipelines for EEG-Based Age Prediction:
+Feature Selection and Interpretability* (`report/main.pdf`).
 
 We benchmark supervised pipelines that predict age from the lab's handcrafted EEG embeddings. Two goals:
 1. **Feature selection**: which strategies work, and do they still hold as the lab adds features
@@ -96,8 +98,6 @@ All on the same splits; Δ = difference in MAE vs `ridge_raw` on the same partic
 | Pipeline | What it is | MAE (years) | R² | Δ vs ridge_raw [95% CI] |
 |---|---|---|---|---|
 | `glasso_ridge` | relaxed group lasso: group lasso keeps whole EEG measures (23–50 of 78), ridge refits them | 7.31 ± 0.22 | 0.58 | −0.14 [−0.31, 0.03] |
-| `embedding_avg_ridge` | ridge on the embedding + the 78 measure averages | 7.59 ± 0.24 | 0.57 | +0.15 [−0.09, 0.38] |
-| `avg78_ridge` | ridge on the 78 measure averages only (no embedding) | 9.01 ± 0.39 | 0.40 | +1.57 [1.05, 2.06] |
 | `pls` | partial least squares (raw features chosen in every fold) | 7.36 ± 0.17 | 0.58 | −0.09 [−0.26, 0.08] |
 | `mi_ridge` | mutual-information filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
 | `perm_ridge` | RF permutation filter, then ridge (kept all features) | 7.42 ± 0.28 | 0.58 | −0.03 [−0.07, 0.01] |
@@ -110,11 +110,13 @@ All on the same splits; Δ = difference in MAE vs `ridge_raw` on the same partic
 | `svr_rbf` | correlation filter, then nonlinear SVR | 7.52 ± 0.37 | 0.58 | +0.08 [−0.08, 0.23] |
 | `engineered_ridge` | matrix summaries + band contrasts (+ originals), then ridge | 7.58 ± 0.39 | 0.57 | +0.14 [−0.11, 0.38] |
 | `glasso_ridge_1se` | `glasso_ridge`, simplest setting within 1 SE (13–40 measures) | 7.59 ± 0.36 | 0.56 | +0.14 [−0.09, 0.38] |
+| `embedding_avg_ridge` | ridge on the embedding + the 78 measure averages | 7.59 ± 0.24 | 0.57 | +0.15 [−0.09, 0.38] |
 | `elasticnet` | sparse linear (LASSO included) | 7.59 ± 0.50 | 0.57 | +0.15 [−0.01, 0.32] |
 | `pls_boost` | PLS components, then gradient boosting | 7.62 ± 0.41 | 0.56 | +0.17 [−0.07, 0.42] |
 | `corr_ridge_1se` | `corr_ridge`, simplest setting within 1 SE (1000–2000 features in 4/5 folds) | 7.63 ± 0.08 | 0.57 | +0.18 [−0.03, 0.40] |
 | `pca_ridge` | PCA then ridge | 7.73 ± 0.47 | 0.56 | +0.29 [0.04, 0.54] |
 | `ridge_all` | ridge on z-scored features | 7.78 ± 0.35 | 0.55 | +0.33 [0.14, 0.51] |
+| `avg78_ridge` | ridge on the 78 measure averages only (no embedding) | 9.01 ± 0.39 | 0.40 | +1.57 [1.05, 2.06] |
 | `baseline_perm_rf` | **paper baseline**: permutation importance (top 50 kept in every fold) + RF | 9.41 ± 0.26 | 0.38 | +1.97 [1.51, 2.44] |
 | `ridge_raw_bc` | `ridge_raw` + brain-age bias correction (bias slope 1.09 instead of 0.57) | 10.61 ± 0.75 | 0.14 | +3.16 |
 | `dummy_mean` | always predict the training mean age | 12.74 ± 0.35 | 0 | +5.30 |
@@ -124,17 +126,19 @@ The paper reports R² 0.46 on children (5–18 years); R² depends on the age ra
 
 What we learned:
 - **The top ~15 pipelines are a statistical tie.** With the corrected t-test and Holm correction, no pipeline
-  differs from ridge_raw except the paper baseline and the mean-age guess (both worse, Holm p < 0.01).
+  differs from ridge_raw except the paper baseline (Holm p = 0.009), ridge on the measure averages alone
+  (p = 0.03) and the mean-age guess (p = 0.006), all worse. Holm p-values here are over the 23 comparisons in
+  `results/paired_vs_ridge_raw.csv`; the report, written with ~20, gives slightly smaller ones (e.g. 0.008).
   `glasso_ridge` is numerically best, but its lead is not significant (corrected p = 0.26, Holm 1.0; vs PLS:
   −0.05 [−0.26, 0.16]), and in the inner CV it is not better than ridge on all features (selection curve below).
   With 5 folds the corrected test is conservative: "tie" means no evidence of a difference.
-- **The paper's baseline is clearly worse** (+2 years vs ridge, corrected t-test Holm p = 0.007). With 606 participants it is no longer
+- **The paper's baseline is clearly worse** (+2 years vs ridge, corrected t-test Holm p = 0.009). With 606 participants it is no longer
   "barely better than the mean" (R² 0.38 vs 0.15 on 206) and its selection became stable (50 features in
   every fold), but the random forest is the weak link: the same permutation ranking followed by ridge
   (`perm_ridge`) reaches 7.42.
 - **The age signal is linear and spread across the whole embedding.** Nonlinear models (SVR, boosting) and
   nonlinear filters (mutual information) add nothing; averaging top models adds nothing.
-- **Raw features likely beat z-scored ones** (+0.33 year for z-scoring, CI [0.14, 0.51], Wilcoxon Holm p = 0.009),
+- **Raw features likely beat z-scored ones** (+0.33 year for z-scoring, CI [0.14, 0.51], Wilcoxon Holm p = 0.011),
   consistent with the tangent-space scaling carrying information; the stricter fold-level test does not
   confirm it (corrected p = 0.06, Holm 1.0), so report it as a likely, not proven, effect.
 - **All models pull predictions toward the mean** (bias slope ≈ 0.57); more data reduced this pull. Correcting
@@ -324,8 +328,8 @@ scripts/
   scalp_maps_control.py     control: are the scalp maps just the PCA's footprint? (yes)
   averages_robust.py        recommended pipeline with the measure averages added (raw vs rescaled)
   report_figures.py         figures for the report (report/figures/)
-report/                     the report: main.tex, references.bib, figures/ (Overleaf-ready)
   plot_style.py             shared figure style (colors follow the method)
+report/                     the report: main.tex, main.pdf, references.bib, figures/ (Overleaf-ready)
 tests/                      test_selection.py, test_fast_perm.py
 results/<NAME>/             folds.csv, predictions.csv, selected_features.json, inner_scores.csv, run_info.json (606)
 results_n206/, figures_n206/  first run on 206 participants (includes the paper baseline)
