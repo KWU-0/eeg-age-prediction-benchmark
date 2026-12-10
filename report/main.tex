@@ -1,278 +1,502 @@
-\documentclass[10pt,conference]{IEEEtran}
-% CS-433 ML4Science report. Compile with pdfLaTeX + BibTeX (Overleaf default).
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage{xcolor}
-\usepackage[hidelinks]{hyperref}
-
-\begin{document}
-\title{Feature Selection and Reversible Pipelines\\for EEG-Based Age Prediction}
-
-% TODO: names, emails, host lab
-\author{
-  \IEEEauthorblockN{Karl Uriot, [Your Name]}
-  \IEEEauthorblockA{CS-433 Machine Learning, EPFL --- ML4Science project with [host lab]}
-}
-
-\maketitle
-
-\begin{abstract}
-We benchmark supervised pipelines that predict age from a host lab's handcrafted EEG embeddings: 4290 tangent-space
-covariance features per participant, for 606 adults aged 20--70. All pipelines are evaluated with the same nested
-cross-validation folds and compared with corrected paired tests. Regularised linear models on all features (ridge,
-PLS) reach a mean absolute error of 7.4 years ($R^2 = 0.58$), while the reference method of the literature,
-permutation importance with a random forest, reaches 9.4 years. No feature-selection method significantly improves on
-all-feature models at the current size, but a measure-level correlation screen followed by a group lasso keeps the error at
-7.3 years when 16 times more uninformative measures are added and scales to the lab's planned 15 million features.
-All linear pipelines are exactly reversible and as accurate as non-linear ones; their predictions rely mainly on
-the variance terms of amplitude measures.
-\end{abstract}
-
-\section{Introduction}
-The EEG of the resting brain changes with age, and the difference between a person's age predicted from brain
-signals and their actual age is studied as a marker of brain health~\cite{engemann2022}. Our host lab compresses
-resting-state EEG into task-agnostic \emph{embeddings} that downstream models can reuse. As the lab plans to add many
-more features (up to $\sim$15 million per participant), two questions arise: (1) which \emph{feature-selection}
-strategies remain accurate, stable and computationally feasible, and (2) which pipelines remain
-\emph{reversible}, i.e.\ allow their predictions to be mapped back onto interpretable EEG quantities.
-The reference method, permutation importance followed by a random forest~\cite{naifeh2025}, was developed for
-children (5--18 years) with 103 features.
-
-\section{Data}
-We use the eyes-closed resting state (before the cognitive tasks, session~1) of the Dortmund Vital Study
-dataset~\cite{getzmann2024}: 64-channel EEG of adults aged 20--70. 606 participants have both an embedding and an
-age. For each of 78 measures (band amplitudes and envelopes, relative amplitudes, aperiodic exponent, alpha peak
-frequency, entropies, Hjorth parameters, phase--amplitude coupling, \dots), the lab computes the covariance over
-epochs of the measure across electrodes, reduces it with a measure-specific PCA to 10 spatial components, and maps it to the
-tangent space~\cite{barachant2012}. The upper triangle of each $10\times10$ matrix gives 55 values, hence
-$78 \times 55 = 4290$ features. Diagonal entries describe the variability of a measure along one component,
-off-diagonal entries the co-variation of two components.
-
-\section{Methods}
-\subsection{Evaluation protocol}
-All pipelines use the same nested cross-validation: 5 outer folds for testing and 5 inner folds for tuning, both
-stratified on age and stored as participant IDs. Scaling, feature selection and hyperparameters only ever see
-inner-loop training data. The primary metric is the mean absolute error (MAE); we also report $R^2$ and the
-\emph{bias slope} (slope of predicted on true age). Because every pipeline predicts the same participants, pipelines
-are compared pairwise: a bootstrap 95\% interval of the MAE difference, and the corrected resampled $t$-test of
-Nadeau and Bengio~\cite{nadeau2003} on per-fold differences, which accounts for overlapping training sets, with Holm
-correction~\cite{holm1979} over the $\sim$20 comparisons. All results were reproduced exactly on a second
-machine from the shared code and splits.
-
-\subsection{Pipelines}
-Following the lab, regularised models (ridge, elastic net, group lasso) and PLS stand alone; every other pipeline
-has two steps, \emph{feature selection} then \emph{regression}. Selection steps: a correlation filter (top $k$ by
-$|r|$ with age, computed in chunks), a mutual-information filter~\cite{kraskov2004}, random-forest permutation
-importance (averaged over internal folds; computed exactly by re-predicting only the trees that split on the
-permuted feature, which gives the same result as the standard computation about 500 times faster), and a group lasso~\cite{yuan2006} that keeps or drops whole measures (our FISTA
-implementation~\cite{beck2009}, checked against its optimality conditions). Regressors: ridge, PLS, RBF support
-vector regression, gradient boosting and random forests~\cite{breiman2001}. Group lasso followed by ridge is a
-\emph{relaxed} group lasso~\cite{meinshausen2007}: the group lasso selects measures, ridge refits them without its
-extra shrinkage. Raw versus z-scored features is compared throughout. All models use scikit-learn~\cite{pedregosa2011}.
-
-\subsection{Selection at scale}
-We time each selection method on 485 participants with 4290 to 274{,}560 features (real plus simulated; up to
-68{,}640 for the slowest methods) and extrapolate a power law to 15 million. To test robustness, we append simulated measures of pure noise (groups of
-55 with the spread of real features) and rerun the nested CV.
-
-\subsection{Reversibility and interpretation}
-A fitted pipeline $f$ is probed with unit vectors: $w_j = f(e_j) - f(0)$ gives one weight per original feature for
-any composition of scaling, selection, PCA, PLS and linear model. We call a pipeline \emph{reversible} if
-$f(0) + Xw$ reproduces its test predictions ($R^2 = 1$). Since weights of correlated features are not interpretable
-on their own, we interpret cross-validated Haufe patterns~\cite{haufe2014},
-$a_j = \mathrm{cov}(x_j, \hat y_{\mathrm{oof}})/\mathrm{var}(\hat y_{\mathrm{oof}})$, computed from out-of-fold
-predictions.
-
-\section{Results}
-\subsection{Benchmark}
-\begin{table}[t]
-\centering
-\caption{Nested-CV results (606 participants). $\Delta$: paired MAE difference to ridge on raw features with 95\%
-bootstrap interval. Rev.: exactly reversible.}
-\label{tab:bench}
-\setlength{\tabcolsep}{3pt}
-\footnotesize
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lccc@{}}
-\toprule
-Pipeline (selection $\rightarrow$ model) & MAE (years) & $\Delta$ [95\% CI] & Rev. \\
-\midrule
-Group lasso $\rightarrow$ ridge (relaxed) & 7.31 $\pm$ 0.22 & $-$0.14 [$-$0.31, 0.03] & yes \\
-PLS & 7.36 $\pm$ 0.17 & $-$0.09 [$-$0.26, 0.08] & yes \\
-MI filter $\rightarrow$ ridge & 7.42 $\pm$ 0.28 & $-$0.03 [$-$0.07, 0.01] & yes \\
-Ridge, raw features (reference) & 7.45 $\pm$ 0.33 & --- & yes \\
-Correlation filter $\rightarrow$ ridge & 7.49 $\pm$ 0.20 & +0.04 [$-$0.05, 0.14] & yes \\
-Group lasso & 7.50 $\pm$ 0.36 & +0.05 [$-$0.14, 0.25] & yes \\
-MI filter $\rightarrow$ SVR & 7.50 $\pm$ 0.35 & +0.06 [$-$0.12, 0.23] & no \\
-Correlation filter $\rightarrow$ SVR & 7.52 $\pm$ 0.37 & +0.08 [$-$0.08, 0.23] & no \\
-Elastic net & 7.59 $\pm$ 0.50 & +0.15 [$-$0.01, 0.32] & yes \\
-PLS $\rightarrow$ gradient boosting & 7.62 $\pm$ 0.41 & +0.17 [$-$0.07, 0.42] & no \\
-Ridge, z-scored features & 7.78 $\pm$ 0.35 & +0.33 [0.14, 0.51] & yes \\
-Ridge on the 78 measure averages & 9.01 $\pm$ 0.39 & +1.57 [1.05, 2.06] & yes \\
-RF permutation $\rightarrow$ random forest~\cite{naifeh2025} & 9.41 $\pm$ 0.26 & +1.97 [1.51, 2.44] & no \\
-Mean age of the training set & 12.74 $\pm$ 0.35 & +5.30 & --- \\
-\bottomrule
-\end{tabular}}
-\end{table}
-Table~\ref{tab:bench} summarises the benchmark. After correction, only the reference method of~\cite{naifeh2025}
-(Holm $p = 0.008$), the model on measure averages ($p = 0.03$) and the mean-age guess differ from ridge; all other
-pipelines are tied within about 0.3 years ($R^2 \approx 0.56$--$0.58$). Non-linear models, ensembles and engineered
-matrix features add nothing. A permutation-importance ranking followed by ridge instead of the forest reaches 7.42 years: the random forest,
-not the selection, costs the 2 years. Z-scoring worsens ridge by 0.33 years (per-participant test, Holm $p = 0.009$;
-not significant with the stricter fold-level test), suggesting that the tangent-space scale is informative.
-All models pull predictions toward the mean age (bias slope 0.57); correcting this on training data gives a slope
-of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. In terms of $R^2$, which is less dependent on the age range than the MAE, our best pipelines (0.58) are close to the
-0.46 reported by~\cite{naifeh2025} on children, whereas their method reaches only 0.38 on our adults.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/data_vs_measures.pdf}
-\caption{Ridge on raw features: (a) error vs number of training participants (random subsets of each outer
-training set, 3 repeats); (b) error vs number of real measures used (random subsets, 3 draws). Mean $\pm$ SD.}
-\label{fig:data}
-\end{figure}
-The main limit is the amount of data (Fig.~\ref{fig:data}). Going from the first 206 to all 606 participants improved
-every model (ridge: 8.07 to 7.45 years), and within our data the error still falls from 9.3 years with 97 training
-participants to 7.4 with 485, without a plateau. Real measures also keep helping: 5 random measures give 10.3 years,
-40 give 8.0 and all 78 give 7.4.
-
-\subsection{Feature selection}
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/selection_curve.pdf}
-\caption{Inner-CV error as a function of the number of features kept by each selection step (then ridge), mean
-over the 5 outer folds.}
-\label{fig:curve}
-\end{figure}
-No selection method matches all-feature models with far fewer features (Fig.~\ref{fig:curve}): keeping 1000
-features costs 0.2--0.3 years and 100 features 0.8--1.5 years; the age signal is spread across the embedding.
-With the one-standard-error rule, the relaxed group lasso keeps 13--40 of the 78 measures for +0.14 years (not
-significant). Table~\ref{tab:scale} compares stability and cost. The cheapest method, the correlation filter, is
-also the most reproducible across folds; mutual information and the single-hold-out permutation ranking
-of~\cite{naifeh2025} are close to unstable. At 15 million features, only the correlation filter streams the data in
-chunks; the reference ranking would take weeks for one nested CV.
-
-\begin{table}[t]
-\centering
-\caption{Selection methods: stability of the top 200 features across outer folds (Jaccard index; chance 0.02) and
-extrapolated cost of one fit at 15 million features (485 participants).}
-\label{tab:scale}
-\setlength{\tabcolsep}{3pt}
-\footnotesize
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lccl@{}}
-\toprule
-Method & Stability & Time & Memory \\
-\midrule
-Correlation filter & 0.67 & $\sim$1 min & chunked, $<$1 GB \\
-Group lasso (whole measures)$^{*}$ & 0.51 & 1.5 h / 200 iter. & full matrix \\
-RF permutation (5-fold averaged) & 0.33 & --- & full matrix \\
-Mutual information & 0.16 & 2.6 h & full matrix (copied) \\
-RF permutation, one hold-out~\cite{naifeh2025} & 0.09 & 14 h, $\times$30 per CV & full matrix \\
-\midrule
-Ridge on all features (reference) & --- & $\sim$2 min & full matrix (58 GB) \\
-\bottomrule
-\end{tabular}}\\[2pt]
-{\scriptsize $^{*}$ penalty giving $\approx$200 features; at the level of measures all methods agree more.}
-\end{table}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/screen_test.pdf}
-\caption{Robustness to uninformative features: the 4290 real features plus simulated noise measures (groups of 55),
-same nested CV.}
-\label{fig:screen}
-\end{figure}
-Fig.~\ref{fig:screen} tests the pipeline we recommend for large embeddings. Ridge on all features degrades from 7.4
-to 10.9 years when 16 times more noise measures are added. A \emph{measure-level} screen (keep the 60 measures
-whose entries have the highest mean $|r|$ with age), followed by a group lasso and ridge, stays at 7.3 years, keeps
-39--44 real measures and no noise measure, and selects in about 20\,s. Screening single \emph{features} instead
-fails (11.0 years): noise measures survive as one or two lucky features, and the group-lasso penalty, which grows
-with group size, favours such fragments.
-The pipeline also needs comparable feature scales: adding each measure's average value (informative but redundant,
-with spreads from $4\cdot10^{-5}$ to 110 against 0.24--2.6 for the embedding) to its group raises the error to 7.72
-years, whereas rescaling the averages to the embedding's spread on training data gives 7.29 years.
-Redundancy is not handled: the screen scores measures independently, so near-duplicate measures pass together and
-can crowd out different ones, and the group lasso has no reason to drop exact copies. Large libraries such as
-hctsa~\cite{fulcher2017} are highly redundant; reduced sets such as catch22~\cite{lubba2019} were derived from
-them by clustering features that behave similarly and keeping representatives. Even our
-78 measures contain near-duplicates: beta spectral entropy and relative beta amplitude (mean $|r|$ of matching
-entries 0.96; 6 of 3003 pairs above 0.8).
-
-\subsection{Interpretation}
-Every linear pipeline is exactly reversible ($R^2 = 1.000$ between its predictions and $f(0) + Xw$), whereas the
-SVR ($0.21$), boosting and random forests are not. Since the reversible pipelines are also the most accurate, there is
-no interpretability--performance trade-off on these data. Weight maps are fairly stable across folds (mean
-pairwise correlation: PLS 0.83, ridge 0.78), less so after selection (0.60--0.70).
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/measures.pdf}
-\caption{The 12 measures most related to the out-of-fold predictions of ridge, split into diagonal and
-off-diagonal entries.}
-\label{fig:measures}
-\end{figure}
-All pipelines rank the measures alike (rank correlation $\geq 0.98$). Predictions follow amplitude-envelope
-measures in the delta, alpha and beta bands and Hjorth activity (Fig.~\ref{fig:measures}). Diagonal entries are
-about twice as age-related as off-diagonal ones (mean $|r|$ 0.138 vs 0.073), consistent with the lab's observation
-that variance terms are the most reliable over a 5-year follow-up. We also projected these patterns onto the
-electrodes through each measure's PCA loadings ($m_e = \sum_i a_{ii} U_{ei}^2$, MNE-Python~\cite{gramfort2013}),
-but a control shows that the maps reproduce the PCA's own spatial footprint (spatial correlation $|r| \geq 0.98$
-with equal-weight maps, and $\geq 0.93$ with maps from shuffled predictions), so we draw no spatial conclusion.
-The embedding carries more age information than the measures' average levels (9.01 vs 7.45 years;
-both together 7.59). The averages also follow known trends: the aperiodic exponent decreases (Spearman
-$\rho = -0.23$)~\cite{voytek2015}, alpha amplitude decreases ($-0.25$), relative beta amplitude increases ($+0.32$),
-and the alpha peak frequency decreases only weakly ($-0.08$, $p = 0.05$)~\cite{klimesch1999}; several measures change
-non-linearly with age, so these are sanity checks only.
-
-
-\section{Discussion and limitations}
-On 606 participants, the age signal of the embedding is linear and distributed: simple regularised models on all
-features are as good as any pipeline, the reference method transfers poorly, and the number of participants, not the
-method, is the main limit. Feature selection matters for scale, not accuracy: a measure-level screen plus group lasso
-is fast, stable and robust to many uninformative measures. Limitations: a single 5-fold partition makes the corrected
-tests conservative (a tie means no evidence of a difference); the PCA and tangent-space reference were computed on
-all participants (a small unsupervised overlap between training and test data); costs beyond 275{,}000 features are
-extrapolated and the simulated measures are pure noise, whereas real new measures will be weakly informative;
-locating the age information on the scalp would need a projection that accounts for the PCA and the tangent-space
-reference. Future work: test the deduplication step on simulated redundant measures, and compare it with
-redundancy-aware selection such as mRMR or stability selection, which we considered but did not run.
-
-\section{Ethical considerations}
-The data are EEG recordings and ages of volunteers from a published open dataset~\cite{getzmann2024}, provided to us
-as derived features by the host lab; they were never shared outside the team or committed to our repository. Age
-predictions with a 7.4-year error must not be used for decisions about individuals, e.g.\ in clinical or occupational
-settings (the source study concerns work ability), and a predicted ``brain age'' above the real age is not a
-diagnosis. Errors depend on age (predictions are pulled toward the mean), so older and younger participants are
-systematically mis-estimated unless corrected. The cohort covers German adults aged 20--70 recorded at one site;
-results may not transfer to other populations, devices or ages. The computational cost was modest
-(CPU only).
-
-\section{Conclusion}
-Ridge and PLS on the full embedding predict adult age to about 7.4 years and are fully reversible. For the lab's
-growth to millions of features, we recommend (1) bringing new feature families to comparable scales;
-(2) removing near-duplicate measures (e.g.\ $|r| > 0.95$ between measure summaries) and, optionally, clustering
-measures at a lower threshold and keeping the most age-related measure per cluster, so that similar measures
-cannot crowd out different ones; (3) screening whole measures by their correlation with age; (4) a group lasso to
-choose among the survivors (it does not reliably remove redundancy itself), then ridge or PLS. Steps 1, 3 and 4
-were tested here and are accurate, stable and fast; step 2 is a reasoned but untested addition. Representatives
-are real measures rather than PCA components, which keeps the pipeline interpretable. Code, results and
-figures are in the team repository.
-
-\bibliographystyle{IEEEtran}
-\bibliography{references}
-
-\appendix
-\section*{Use of AI tools}
-% TODO: adapt to what each team member actually did.
-We used Claude (Anthropic), a large language model assistant, during this project: to review the existing code, to
-implement parts of the analysis code (selection methods, fast permutation importance, statistical tests, scaling and
-interpretation scripts) under our direction, to run analyses, and to help draft this report and figures. We checked
-the implementations with unit tests (e.g.\ the group lasso against its optimality conditions and an independent
-library), reproduced the main results on our own machine, and verified every number in the report against the saved
-results. All design choices, interpretations and remaining errors are our responsibility.
-
-\end{document}
+\begin{filecontents*}[overwrite]{references.bib}
+  @article{getzmann2024,
+    author  = {Getzmann, Stephan and Gajewski, Patrick D. and Schneider, Daniel and Wascher, Edmund},
+    title   = {Resting-state {EEG} data before and after cognitive activity across the adult lifespan and a 5-year follow-up},
+    journal = {Scientific Data},
+    volume  = {11},
+    year    = {2024},
+    doi     = {10.1038/s41597-024-03797-w}
+  }
+  
+  @inproceedings{naifeh2025,
+    author    = {Naifeh, Kamar M. and El Shamaa, Mirna M. and Diab, Mohamad O. and Hassan, Mahmoud and Kasab, Milana W.},
+    title     = {{EEG}-Based Age Prediction: A Machine Learning Approach},
+    booktitle = {Eighth International Conference on Advances in Biomedical Engineering (ICABME)},
+    publisher = {IEEE},
+    year      = {2025}
+  }
+  
+  @article{engemann2022,
+    author  = {Engemann, Denis A. and Mellot, Apolline and H{\"o}chenberger, Richard and Banville, Hubert and Sabbagh, David and Gemein, Lukas and Ball, Tonio and Gramfort, Alexandre},
+    title   = {A reusable benchmark of brain-age prediction from {M/EEG} resting-state signals},
+    journal = {NeuroImage},
+    volume  = {262},
+    pages   = {119521},
+    year    = {2022}
+  }
+  
+  @article{barachant2012,
+    author  = {Barachant, Alexandre and Bonnet, St{\'e}phane and Congedo, Marco and Jutten, Christian},
+    title   = {Multiclass brain--computer interface classification by {R}iemannian geometry},
+    journal = {IEEE Transactions on Biomedical Engineering},
+    volume  = {59},
+    number  = {4},
+    pages   = {920--928},
+    year    = {2012}
+  }
+  
+  @article{haufe2014,
+    author  = {Haufe, Stefan and Meinecke, Frank and G{\"o}rgen, Kai and D{\"a}hne, Sven and Haynes, John-Dylan and Blankertz, Benjamin and Bie{\ss}mann, Felix},
+    title   = {On the interpretation of weight vectors of linear models in multivariate neuroimaging},
+    journal = {NeuroImage},
+    volume  = {87},
+    pages   = {96--110},
+    year    = {2014}
+  }
+  
+  @article{nadeau2003,
+    author  = {Nadeau, Claude and Bengio, Yoshua},
+    title   = {Inference for the generalization error},
+    journal = {Machine Learning},
+    volume  = {52},
+    number  = {3},
+    pages   = {239--281},
+    year    = {2003}
+  }
+  
+  @article{holm1979,
+    author  = {Holm, Sture},
+    title   = {A simple sequentially rejective multiple test procedure},
+    journal = {Scandinavian Journal of Statistics},
+    volume  = {6},
+    number  = {2},
+    pages   = {65--70},
+    year    = {1979}
+  }
+  
+  @article{yuan2006,
+    author  = {Yuan, Ming and Lin, Yi},
+    title   = {Model selection and estimation in regression with grouped variables},
+    journal = {Journal of the Royal Statistical Society: Series B},
+    volume  = {68},
+    number  = {1},
+    pages   = {49--67},
+    year    = {2006}
+  }
+  
+  @article{meinshausen2007,
+    author  = {Meinshausen, Nicolai},
+    title   = {Relaxed {L}asso},
+    journal = {Computational Statistics \& Data Analysis},
+    volume  = {52},
+    number  = {1},
+    pages   = {374--393},
+    year    = {2007}
+  }
+  
+  @article{beck2009,
+    author  = {Beck, Amir and Teboulle, Marc},
+    title   = {A fast iterative shrinkage-thresholding algorithm for linear inverse problems},
+    journal = {SIAM Journal on Imaging Sciences},
+    volume  = {2},
+    number  = {1},
+    pages   = {183--202},
+    year    = {2009}
+  }
+  
+  @article{kraskov2004,
+    author  = {Kraskov, Alexander and St{\"o}gbauer, Harald and Grassberger, Peter},
+    title   = {Estimating mutual information},
+    journal = {Physical Review E},
+    volume  = {69},
+    pages   = {066138},
+    year    = {2004}
+  }
+  
+  @article{breiman2001,
+    author  = {Breiman, Leo},
+    title   = {Random forests},
+    journal = {Machine Learning},
+    volume  = {45},
+    pages   = {5--32},
+    year    = {2001}
+  }
+  
+  @article{voytek2015,
+    author  = {Voytek, Bradley and Kramer, Mark A. and Case, John and Lepage, Kyle Q. and Tempesta, Zechari R. and Knight, Robert T. and Gazzaley, Adam},
+    title   = {Age-related changes in 1/f neural electrophysiological noise},
+    journal = {Journal of Neuroscience},
+    volume  = {35},
+    number  = {38},
+    pages   = {13257--13265},
+    year    = {2015}
+  }
+  
+  @article{klimesch1999,
+    author  = {Klimesch, Wolfgang},
+    title   = {{EEG} alpha and theta oscillations reflect cognitive and memory performance: a review and analysis},
+    journal = {Brain Research Reviews},
+    volume  = {29},
+    number  = {2--3},
+    pages   = {169--195},
+    year    = {1999}
+  }
+  
+  @article{pedregosa2011,
+    author  = {Pedregosa, Fabian and others},
+    title   = {Scikit-learn: Machine learning in {P}ython},
+    journal = {Journal of Machine Learning Research},
+    volume  = {12},
+    pages   = {2825--2830},
+    year    = {2011}
+  }
+  
+  @article{gramfort2013,
+    author  = {Gramfort, Alexandre and others},
+    title   = {{MEG} and {EEG} data analysis with {MNE-Python}},
+    journal = {Frontiers in Neuroscience},
+    volume  = {7},
+    pages   = {267},
+    year    = {2013}
+  }
+  
+  @article{fulcher2017,
+    author  = {Fulcher, Ben D. and Jones, Nick S.},
+    title   = {hctsa: A computational framework for automated time-series phenotyping using massive feature extraction},
+    journal = {Cell Systems},
+    volume  = {5},
+    number  = {5},
+    pages   = {527--531},
+    year    = {2017}
+  }
+  
+  @article{lubba2019,
+    author  = {Lubba, Carl H. and Sethi, Sarab S. and Knaute, Philip and Schultz, Simon R. and Fulcher, Ben D. and Jones, Nick S.},
+    title   = {catch22: {CA}nonical Time-series {CH}aracteristics},
+    journal = {Data Mining and Knowledge Discovery},
+    volume  = {33},
+    number  = {6},
+    pages   = {1821--1852},
+    year    = {2019}
+  }
+  
+  @article{smith2019,
+    author  = {Smith, Stephen M. and Vidaurre, Diego and Alfaro-Almagro, Fidel and Nichols, Thomas E. and Miller, Karla L.},
+    title   = {Estimation of brain age delta from brain imaging},
+    journal = {NeuroImage},
+    volume  = {200},
+    pages   = {528--539},
+    year    = {2019}
+  }
+  \end{filecontents*}
+  
+  \documentclass[10pt,conference]{IEEEtran}
+  % CS-433 ML4Science report. Compile with pdfLaTeX + BibTeX (Overleaf default).
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{amsmath}
+  \usepackage{graphicx}
+  \usepackage{booktabs}
+  \usepackage{xcolor}
+  \usepackage[hidelinks]{hyperref}
+  
+  \begin{document}
+  \title{Benchmarking Supervised Pipelines\\for EEG-Based Age Prediction:\\Feature Selection and Interpretability}
+  
+  % 
+  \author{
+    \IEEEauthorblockN{Karl Uriot, Miray Tümer, Erik Maffei}
+    \IEEEauthorblockA{CS-433 Machine Learning, EPFL --- ML4Science project with Psychophysics and Neural Dynamics Lab, CHUV}
+  }
+  
+  \maketitle
+  
+  \begin{abstract}
+  We benchmark supervised pipelines that predict age from handcrafted EEG embeddings: 4290 tangent-space
+  covariance features per participant, for 606 adults aged 20--70. All pipelines are evaluated with the same nested
+  cross-validation folds and compared with corrected paired tests. Regularised linear models on all features (ridge,
+  PLS) reach a mean absolute error of 7.4 years ($R^2 = 0.58$), while the reference method of the literature,
+  permutation importance with a random forest, reaches 9.4 years. No feature-selection method significantly improves on
+  all-feature models at the current size, but a measure-level correlation screen followed by a group lasso keeps the error at
+  7.3 years when 16 times more uninformative measures are added and scales to the lab's planned 15 million features.
+  All linear pipelines are exactly reversible and as accurate as non-linear ones; their predictions rely mainly on
+  the variance terms of amplitude measures.
+  \end{abstract}
+  
+  \section{Introduction}
+  The EEG of the resting brain changes with age, and the difference between a person's age predicted from brain
+  signals and their actual age is studied as a marker of brain health~\cite{engemann2022}. Our host lab compresses
+  resting-state EEG into task-agnostic \emph{embeddings} that downstream models can reuse. As the lab plans to add many
+  more features (up to $\sim$15 million per participant), two questions arise: (1) which \emph{feature-selection}
+  strategies remain accurate, stable and computationally feasible, and (2) which pipelines remain
+  \emph{reversible}, i.e.\ allow their predictions to be mapped back onto interpretable EEG quantities. At that scale, models on all features no longer fit in memory and uninformative features degrade accuracy, and the lab needs results it can relate to EEG physiology rather than a black-box prediction.
+  The reference method, permutation importance followed by a random forest~\cite{naifeh2025}, was developed for
+  children (5--18 years) with 103 features.
+  
+  \section{Data}
+  We use the eyes-closed resting state (before the cognitive tasks, session~1) of the Dortmund Vital Study
+  dataset~\cite{getzmann2024}: 64-channel EEG of adults aged 20--70. 606 participants have both an embedding and an
+  age. For each of 78 measures (band amplitudes and envelopes, relative amplitudes, aperiodic exponent, alpha peak
+  frequency, entropies, Hjorth parameters, phase--amplitude coupling, \dots), the lab computes the covariance over
+  epochs of the measure across electrodes, reduces it with a measure-specific PCA to 10 spatial components, and maps it to the
+  tangent space~\cite{barachant2012}. The upper triangle of each $10\times10$ matrix gives 55 values, hence
+  $78 \times 55 = 4290$ features. Diagonal entries describe the variability of a measure along one component,
+  off-diagonal entries the co-variation of two components.
+  
+  \section{Methods}
+  \subsection{Evaluation protocol}
+  All pipelines use the same nested cross-validation: 5 outer folds for testing and 5 inner folds for tuning, both
+  stratified on age and stored as participant IDs. Scaling, feature selection and hyperparameters only ever see
+  inner-loop training data. The primary metric is the mean absolute error (MAE); we also report $R^2$ and the
+  \emph{bias slope} (slope of predicted on true age). Because every pipeline predicts the same participants, pipelines
+  are compared pairwise: a bootstrap 95\% interval of the MAE difference, and the corrected resampled $t$-test of
+  Nadeau and Bengio~\cite{nadeau2003} on per-fold differences, which accounts for overlapping training sets, with Holm
+  correction~\cite{holm1979} over the $\sim$20 comparisons. All results were reproduced exactly on a second
+  machine from the shared code and splits.
+  
+  \subsection{Pipelines}
+  Following the lab's advice, regularised models, which control their complexity themselves (ridge, elastic net, group
+  lasso), and PLS are used alone; every other pipeline first selects features and then fits a regression model on
+  them. We compare four selection methods: (i) a correlation filter, which keeps the $k$ features most correlated with
+  age and can read the data in chunks; (ii) a mutual-information filter~\cite{kraskov2004}, which also captures
+  non-linear relations; (iii) random-forest permutation importance, the method of~\cite{naifeh2025}, which measures how
+  much a forest's error grows when the values of one feature are shuffled (we average it over internal folds, and
+  compute it exactly but about 500 times faster by re-evaluating only the trees that use the shuffled feature); and
+  (iv) a group lasso~\cite{yuan2006}, which keeps or drops whole measures, i.e.\ 55 features at a time (our FISTA
+  implementation~\cite{beck2009}, checked against its optimality conditions). The regression models are ridge, PLS,
+  support vector regression with an RBF kernel, gradient boosting and random forests~\cite{breiman2001}. Ridge refitted
+  on the measures chosen by the group lasso is a \emph{relaxed} group lasso~\cite{meinshausen2007}: the group lasso
+  only chooses, and ridge fits without its extra shrinkage. Raw and z-scored features are compared throughout, and all
+  models use scikit-learn~\cite{pedregosa2011}. Hyperparameters, including the number of features kept, are tuned in
+  the inner loop by the lowest MAE (or, where stated, the simplest model within one standard error of it) over the
+  grids listed in the appendix; e.g.\ ridge chooses $\alpha = 100$ in 3 of 5 outer folds and PLS 8 components in all.
+  
+  \subsection{Selection at scale}
+  We time each selection method on 485 participants with 4290 to 274{,}560 features (real plus simulated; up to
+  68{,}640 for the slowest methods) and fit a power law (time $\propto$ features$^b$) to these measurements, and extend it to 15 million features. To test robustness, we append simulated measures of pure noise (groups of
+  55 with the spread of real features) and rerun the nested CV.
+  
+  \subsection{Reversibility and interpretation}
+  A fitted pipeline $f$ is probed with unit vectors: $w_j = f(e_j) - f(0)$ gives one weight per original feature for
+  any composition of scaling, selection, PCA, PLS and linear model. We call a pipeline \emph{reversible} if
+  $f(0) + Xw$ reproduces its test predictions ($R^2 = 1$). Since weights of correlated features are not interpretable
+  on their own, we interpret cross-validated Haufe patterns~\cite{haufe2014},
+  $a_j = \mathrm{cov}(x_j, \hat y_{\mathrm{oof}})/\mathrm{var}(\hat y_{\mathrm{oof}})$, computed from out-of-fold
+  predictions.
+  
+  \section{Results}
+  \subsection{Benchmark}
+  \begin{table}[t]
+  \centering
+  \caption{Nested-CV results (606 participants). $\Delta$: paired MAE difference to ridge on raw features with 95\%
+  bootstrap interval. Rev.: exactly reversible.}
+  \label{tab:bench}
+  \setlength{\tabcolsep}{3pt}
+  \footnotesize
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lccc@{}}
+  \toprule
+  Pipeline (selection $\rightarrow$ model) & MAE (years) & $\Delta$ [95\% CI] & Rev. \\
+  \midrule
+  Group lasso $\rightarrow$ ridge (relaxed) & 7.31 $\pm$ 0.22 & $-$0.14 [$-$0.31, 0.03] & yes \\
+  PLS & 7.36 $\pm$ 0.17 & $-$0.09 [$-$0.26, 0.08] & yes \\
+  MI filter $\rightarrow$ ridge & 7.42 $\pm$ 0.28 & $-$0.03 [$-$0.07, 0.01] & yes \\
+  Ridge, raw features (reference) & 7.45 $\pm$ 0.33 & --- & yes \\
+  Correlation filter $\rightarrow$ ridge & 7.49 $\pm$ 0.20 & +0.04 [$-$0.05, 0.14] & yes \\
+  Group lasso & 7.50 $\pm$ 0.36 & +0.05 [$-$0.14, 0.25] & yes \\
+  MI filter $\rightarrow$ SVR & 7.50 $\pm$ 0.35 & +0.06 [$-$0.12, 0.23] & no \\
+  Correlation filter $\rightarrow$ SVR & 7.52 $\pm$ 0.37 & +0.08 [$-$0.08, 0.23] & no \\
+  Elastic net & 7.59 $\pm$ 0.50 & +0.15 [$-$0.01, 0.32] & yes \\
+  PLS $\rightarrow$ gradient boosting & 7.62 $\pm$ 0.41 & +0.17 [$-$0.07, 0.42] & no \\
+  Ridge, z-scored features & 7.78 $\pm$ 0.35 & +0.33 [0.14, 0.51] & yes \\
+  Ridge on the 78 measure averages & 9.01 $\pm$ 0.39 & +1.57 [1.05, 2.06] & yes \\
+  RF permutation $\rightarrow$ random forest~\cite{naifeh2025} & 9.41 $\pm$ 0.26 & +1.97 [1.51, 2.44] & no \\
+  Mean age of the training set & 12.74 $\pm$ 0.35 & +5.30 & --- \\
+  \bottomrule
+  \end{tabular}}
+  \end{table}
+  Table~\ref{tab:bench} summarises the benchmark. After correction, only the reference method of~\cite{naifeh2025}
+  (Holm $p = 0.008$), the model on measure averages ($p = 0.03$) and the mean-age guess differ from ridge; all other
+  pipelines are tied within about 0.3 years ($R^2 \approx 0.56$--$0.58$). Non-linear models, ensembles and engineered
+  matrix features add nothing. A permutation-importance ranking followed by ridge instead of the forest reaches 7.42 years: the random forest,
+  not the selection, costs the 2 years (the paper's ranking keeps 50 features in every fold). Z-scoring worsens ridge by 0.33 years (per-participant test, Holm $p = 0.009$;
+  not significant with the stricter fold-level test), suggesting that the tangent-space scale is informative.
+  All models pull predictions toward the mean age (bias slope 0.57); correcting this on training data gives a slope
+  of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. In terms of $R^2$, which is less dependent on the age range than the MAE, our best pipelines (0.58) are close to the
+  0.46 reported by~\cite{naifeh2025} on children, whereas their method reaches only 0.38 on our adults.
+  
+  \begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/data_vs_measures.pdf}
+  \caption{Ridge on raw features: (a) error vs number of training participants (random subsets of each outer
+  training set, 3 repeats); (b) error vs number of real measures used (random subsets, 3 draws). Mean $\pm$ SD.}
+  \label{fig:data}
+  \end{figure}
+  The main limit is the amount of data (Fig.~\ref{fig:data}). Going from the first 206 to all 606 participants improved
+  every model (ridge: 8.07 to 7.45 years), and within our data the error still falls from 9.3 years with 97 training
+  participants to 7.4 with 485, without a plateau. Real measures also keep helping: 5 random measures give 10.3 years,
+  40 give 8.0 and all 78 give 7.4.
+  
+  \subsection{Feature selection}
+  \begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/selection_curve.pdf}
+  \caption{Inner-CV error as a function of the number of features kept by each selection step (then ridge), mean
+  over the 5 outer folds.}
+  \label{fig:curve}
+  \end{figure}
+  No selection method matches all-feature models with far fewer features (Fig.~\ref{fig:curve}): keeping 1000
+  features costs 0.2--0.3 years and 100 features 0.8--1.5 years; the age signal is spread across the embedding.
+  With the one-standard-error rule, the relaxed group lasso keeps 13--40 of the 78 measures for +0.14 years (not
+  significant). Table~\ref{tab:scale} compares stability and cost. The cheapest method, the correlation filter, is
+  also the most reproducible across folds; mutual information and the single-hold-out permutation ranking
+  of~\cite{naifeh2025} are close to unstable. At 15 million features, only the correlation filter streams the data in
+  chunks; the reference ranking would take weeks for one nested CV.
+  
+  \begin{table}[t]
+  \centering
+  \caption{Selection methods: stability of the top 200 features across outer folds (Jaccard index; chance 0.02) and
+  extrapolated cost of one fit at 15 million features (485 participants).}
+  \label{tab:scale}
+  \setlength{\tabcolsep}{3pt}
+  \footnotesize
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lccl@{}}
+  \toprule
+  Method & Stability & Time & Memory \\
+  \midrule
+  Correlation filter & 0.67 & $\sim$1 min & chunked, $<$1 GB \\
+  Group lasso (whole measures)$^{*}$ & 0.51 & 1.5 h / 200 iter. & full matrix \\
+  RF permutation (5-fold averaged) & 0.33 & --- & full matrix \\
+  Mutual information & 0.16 & 2.6 h & full matrix (copied) \\
+  RF permutation, one hold-out~\cite{naifeh2025} & 0.09 & 14 h, $\times$30 per CV & full matrix \\
+  \midrule
+  Ridge on all features (reference) & --- & $\sim$2 min & full matrix (58 GB) \\
+  \bottomrule
+  \end{tabular}}\\[2pt]
+  {\scriptsize $^{*}$ penalty giving $\approx$200 features; at the level of measures all methods agree more.}
+  \end{table}
+  
+  \begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/screen_test.pdf}
+  \caption{Robustness to uninformative features: the 4290 real features plus simulated noise measures (groups of 55),
+  same nested CV.}
+  \label{fig:screen}
+  \end{figure}
+  Fig.~\ref{fig:screen} tests the pipeline we recommend for large embeddings. Ridge on all features degrades from 7.4
+  to 10.9 years when 16 times more noise measures are added. A \emph{measure-level} screen (keep the 60 measures
+  whose entries have the highest mean $|r|$ with age), followed by a group lasso and ridge, stays at 7.3 years, keeps
+  39--44 real measures and no noise measure, and selects in about 20\,s. Screening single \emph{features} instead
+  fails (11.0 years): noise measures survive as one or two lucky features, and the group-lasso penalty, which grows
+  with group size, favours such fragments.
+  The pipeline also needs comparable feature scales: adding each measure's average value (informative but redundant,
+  with spreads from $4\cdot10^{-5}$ to 110 against 0.24--2.6 for the embedding) to its group raises the error to 7.72
+  years, whereas rescaling the averages to the embedding's spread on training data gives 7.29 years, the same as without the averages (7.30).
+  Redundancy is not handled: the screen scores measures independently, so near-duplicate measures pass together and
+  can crowd out different ones, and the group lasso has no reason to drop exact copies. Large libraries such as
+  hctsa~\cite{fulcher2017} are highly redundant; reduced sets such as catch22~\cite{lubba2019} were derived from
+  them by clustering features that behave similarly and keeping representatives. Even our
+  78 measures contain near-duplicates: beta spectral entropy and relative beta amplitude (mean $|r|$ of matching
+  entries 0.96; 6 of 3003 pairs above 0.8). With so few near-duplicates among 78 measures, removing them would hardly change our results, so we did not apply this step here; it matters for the much larger and more redundant feature sets the lab plans.
+  
+  \subsection{Interpretation}
+  Every linear pipeline is exactly reversible ($R^2 = 1.000$ between its predictions and $f(0) + Xw$), whereas the
+  SVR ($0.21$), boosting and random forests are not. Since the reversible pipelines are also the most accurate, there is
+  no interpretability--performance trade-off on these data. Weight maps are fairly stable across folds (mean
+  pairwise correlation: PLS 0.83, ridge 0.78), less so after selection (0.60--0.70).
+  
+  \begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/measures.pdf}
+  \caption{The 12 measures most related to the out-of-fold predictions of ridge, split into diagonal and
+  off-diagonal entries.}
+  \label{fig:measures}
+  \end{figure}
+  All pipelines rank the measures alike (rank correlation $\geq 0.98$). Predictions follow mainly how strong the brain rhythms are over time (amplitude envelope) in the delta, alpha,
+  beta and theta bands, and the overall signal power (Hjorth activity; Fig.~\ref{fig:measures}). Because the entries describe how a measure varies and co-varies across spatial patterns, not its average level, they tell which measures matter but not in which direction (e.g.\ whether alpha slows with age); the measures' average levels, provided later by the lab, answer this below. Diagonal entries are
+  about twice as age-related as off-diagonal ones (mean $|r|$ 0.138 vs 0.073), consistent with the lab's observation
+  that variance terms are the most reliable over a 5-year follow-up. We also projected these patterns onto the electrodes through each measure's PCA components (drawn with
+  MNE-Python~\cite{gramfort2013}),
+  but a control shows that the maps reproduce the PCA's own spatial footprint (spatial correlation $|r| \geq 0.98$
+  with equal-weight maps, and $\geq 0.93$ with maps from shuffled predictions), so we draw no spatial conclusion.
+  The embedding carries more age information than the measures' average levels (9.01 vs 7.45 years;
+  both together 7.59). The averages also follow known trends: the aperiodic exponent decreases (Spearman
+  $\rho = -0.23$)~\cite{voytek2015}, alpha amplitude decreases ($-0.25$), relative beta amplitude increases ($+0.32$),
+  and the alpha peak frequency decreases only weakly ($-0.08$, $p = 0.05$)~\cite{klimesch1999}; several measures change
+  non-linearly with age, so these are sanity checks only.
+  
+  
+  \section{Discussion and limitations}
+  On 606 participants, the age signal of the embedding is linear and distributed: simple regularised models on all
+  features are as good as any pipeline, the reference method transfers poorly, and the number of participants, not the
+  method, is the main limit. Feature selection matters for scale, not accuracy: a measure-level screen plus group lasso
+  is fast, stable and robust to many uninformative measures. Limitations: a single 5-fold partition makes the corrected
+  tests conservative (a tie means no evidence of a difference); the PCA and tangent-space reference were computed on
+  all participants (a small unsupervised overlap between training and test data); costs beyond 275{,}000 features are
+  extrapolated, the screen size (60 measures) was fixed rather than tuned, and the simulated measures are pure noise, whereas real new measures will be weakly informative;
+  locating the age information on the scalp would need a projection that accounts for the PCA and the tangent-space
+  reference. Future work could include testing the deduplication step on simulated redundant measures, and comparing it with
+  redundancy-aware selection such as mRMR or stability selection, which we considered but did not run. Remaining implementation details (random seeds, bias correction, noise generation) are in the repository's code and README.
+  
+  \section{Ethical risks}
+  \emph{Risk.} The main risk is that age predictions from pipelines like ours are used to judge individuals, for
+  example by reading a ``brain age'' above the real age as a sign of cognitive decline. The source study concerns work
+  ability~\cite{getzmann2024}, so the stakeholders are the participants and, if such models were deployed, workers and
+  patients whose employers, insurers or clinicians might act on a prediction. The impact would be unfair decisions about
+  a person's job, care or insurance. The severity is high; the likelihood is low for this research code, but brain-age
+  gaps are increasingly studied as markers of brain health~\cite{engemann2022}, so similar uses are plausible.
+  
+  \emph{Evaluation.} We measured how the errors of ridge depend on age, from its out-of-fold predictions. The average
+  error of 7.4 years hides a systematic bias: participants aged 20--30 are predicted 7.0 years too old on average, and
+  those over 60 are predicted 9.6 years too young (mean signed error; their MAE is 7.8 and 10.0 years). This pull toward
+  the mean age is a known property of brain-age models~\cite{smith2019}. Read naively, the model would label healthy
+  young adults as having ``old brains'' and miss accelerated ageing in older adults. Our participants are also a limited group: adults aged 20--70 from a single German study centre~\cite{getzmann2024},
+  so the model may work worse for other people. We only received ages, so we did not check errors across sex or other
+  groups.
+  
+  \emph{How we took it into account.} We made three changes. First, we report the bias slope of every pipeline and
+  implemented the standard bias correction, fitted on training folds only: it reduces the mean signed error to at most
+  3.4 years in every age decade, but raises the MAE to 10.6 years, and we report this trade-off rather than only the
+  better number. Second, we report results at group level only and state that predictions must not be used for
+  decisions about individuals or outside the studied population. Third, the lab's embeddings and participant table are
+  not in our repository; the published predictions list only the open dataset's pseudonymous IDs with ages that are
+  already public. The main barrier was data: we only received ages, so we could not check errors across sex.
+  
+  \section{Conclusion}
+  Ridge and PLS on the full embedding predict adult age to about 7.4 years and are fully reversible. For the lab's
+  growth to millions of features, we recommend (1) bringing new feature families to comparable scales;
+  (2) removing near-duplicate measures (e.g.\ $|r| > 0.95$ between measure summaries) and, optionally, clustering
+  measures at a lower threshold and keeping the most age-related measure per cluster, so that similar measures
+  cannot crowd out different ones; (3) screening whole measures by their correlation with age; (4) a group lasso to
+  choose among the survivors (it does not reliably remove redundancy itself), then ridge or PLS. Steps 1, 3 and 4
+  were tested here and are accurate, stable and fast; step 2 is a reasoned but untested addition. Representatives
+  are real measures rather than PCA components, which keeps the pipeline interpretable. Code, results and
+  figures are in the team repository.
+  
+  \section*{Acknowledgment}
+  We thank Lea Zamora for supervising this project, providing the embeddings and the additional measure averages
+  and PCA components, and for her feedback throughout.
+  
+  
+  \bibliographystyle{IEEEtran}
+  \bibliography{references}
+  
+  \appendix
+  \section*{Use of AI tools}
+  We used Claude (Anthropic) during this project: to review the existing code, to
+  implement parts of the analysis code (selection methods, fast permutation importance, statistical tests, scaling and
+  interpretation scripts) under our direction, and to help draft this report. We chose which problems to address and researched which approaches would be useful, but some specific techniques
+  and their names (e.g.\ the corrected $t$-test, Haufe patterns) were recommended by Claude,
+  and we read up on them before using them. Claude also pointed us to some of the cited literature, in particular the more specialised references on brain-age bias~\cite{smith2019},
+  statistical testing~\cite{nadeau2003,holm1979} and EEG age
+  markers~\cite{voytek2015,klimesch1999}.
+  
+  \section*{Hyperparameter grids}
+  {\footnotesize\setlength{\tabcolsep}{2pt}
+  \begin{tabular}{@{}p{0.33\columnwidth}p{0.62\columnwidth}@{}}
+  \toprule
+  Pipeline & Grid (inner 5-fold CV) \\
+  \midrule
+  Ridge & $\alpha \in 10^{-4}, 10^{-3.5}, \dots, 10^{5}$ (19 values); raw and z-scored as separate pipelines \\
+  PLS & 1, 2, 3, 5, 8, 12, 20 components; raw or z-scored \\
+  Elastic net & $\alpha \in 10^{-3}, \dots, 10^{1}$ (9 values), $\ell_1$ ratio 0.1, 0.5, 0.9, 1 \\
+  Group lasso & $\lambda/\lambda_{\max}$ = 0.8, 0.5, 0.3, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005 \\
+  Selection $\rightarrow$ ridge & $k$ = 10, 50, 100, 200, 500, 1000, 2000, all (or the group-lasso grid); ridge $\alpha \in 10^{-1}, \dots, 10^{5}$ (7 values) \\
+  Filter $\rightarrow$ SVR & $k$ = 100, 500, 2000, all; $C \in 0.1, 1, 10, 100$; relative $\gamma$ = 0.1, 1, 10 \\
+  PLS $\rightarrow$ boosting & 5, 10, 20 components; learning rate 0.03, 0.1; depth 2, 3; 200 iterations \\
+  Paper baseline~\cite{naifeh2025} & $k$ = 10, 50, 200, 1000, all; max features $\sqrt{p}$ or all; 300 trees \\
+  \bottomrule
+  \end{tabular}}
+  
+  \end{document}

@@ -13,9 +13,16 @@ permutation feature importance + random forest.
 ## Quick start
 
 ```bash
-uv pip install -r requirements.txt          # uv-managed env: use `uv pip`, not `pip`
+pip install -r requirements.txt             # or `uv pip install -r requirements.txt` in a uv-managed env
 ```
 
+Tested with Python 3.10 and numpy 2.2.6, pandas 2.3.3, scipy 1.15.3, scikit-learn 1.7.2, matplotlib 3.10.9,
+joblib 1.6.0, tqdm 4.70.1 (and mne >= 1.6, only for `scripts/scalp_maps.py`). From a clean checkout with the data in
+`data/`, `python scripts/run.py ridge_raw` reproduces the reference result (MAE 7.45) in under a minute, and
+`python scripts/report_figures.py` redraws the report figures from the saved results.
+
+The data are not public: the embeddings were provided by the host lab (Psychophysics and Neural Dynamics Lab,
+CHUV) and can be requested from them; the raw EEG is the open Dortmund Vital Study dataset (OpenNeuro ds005385).
 Put the lab's files in `data/` (never committed): `participants.tsv` and the embeddings as
 `Dortmund_embeddings_ses-1.csv`. The lab's 606-participant file is called `Dortmund_embeddings_ses-1-2.csv`:
 rename (or copy) it to `Dortmund_embeddings_ses-1.csv`. File names are case-sensitive on Linux/Mac.
@@ -266,10 +273,10 @@ elastic net, group lasso, filters + ridge); 0.21 for the SVR and < 0 for PLS + b
   direction but weak). Many measures change non-linearly with age (lab's caution), so these are sanity checks,
   not a developmental analysis.
 
-## Next steps
+## Report and next steps
 
-- **Report**: `report/` (LaTeX, IEEE two-column, Overleaf-ready: upload the folder as a zip). Fill in the
-  author names and host lab (TODO in `main.tex`) and adapt the AI-usage appendix. Figures are regenerated from the
+- **Report**: `report/main.tex` (LaTeX, IEEE two-column; the bibliography is embedded, so it compiles on its own
+  in Overleaf together with `report/figures/`), compiled to `report/main.pdf`. Figures are regenerated from the
   saved results: each analysis script writes its report figure when it runs (`selection_curve.py`,
   `screen_glasso.py`, `interpret.py`, `plot_feature_growth.py`), and `python scripts/report_figures.py` redraws all four.
 - Optional: stability selection; mRMR; screen -> group lasso with weakly informative simulated measures.
