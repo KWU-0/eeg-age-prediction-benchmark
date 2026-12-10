@@ -208,7 +208,7 @@
   PLS) reach a mean absolute error of 7.4 years ($R^2 = 0.58$), while the reference method of the literature,
   permutation importance with a random forest, reaches 9.4 years. No feature-selection method significantly improves on
   all-feature models at the current size, but a measure-level correlation screen followed by a group lasso keeps the error at
-  7.3 years when 16 times more uninformative measures are added and scales to the lab's planned 15 million features.
+  7.3 years when 16 times more uninformative measures are added and should scale, by extrapolation, to the lab's planned 15 million features.
   All linear pipelines are exactly reversible and as accurate as non-linear ones; their predictions rely mainly on
   the variance terms of amplitude measures.
   \end{abstract}
@@ -241,7 +241,7 @@
   \emph{bias slope} (slope of predicted on true age). Because every pipeline predicts the same participants, pipelines
   are compared pairwise: a bootstrap 95\% interval of the MAE difference, and the corrected resampled $t$-test of
   Nadeau and Bengio~\cite{nadeau2003} on per-fold differences, which accounts for overlapping training sets, with Holm
-  correction~\cite{holm1979} over the $\sim$20 comparisons. All results were reproduced exactly on a second
+  correction~\cite{holm1979} over the 23 comparisons. All results were reproduced exactly on a second
   machine from the shared code and splits.
   
   \subsection{Pipelines}
@@ -298,7 +298,7 @@
   Correlation filter $\rightarrow$ SVR & 7.52 $\pm$ 0.37 & +0.08 [$-$0.08, 0.23] & no \\
   Elastic net & 7.59 $\pm$ 0.50 & +0.15 [$-$0.01, 0.32] & yes \\
   PLS $\rightarrow$ gradient boosting & 7.62 $\pm$ 0.41 & +0.17 [$-$0.07, 0.42] & no \\
-  Ridge, z-scored features & 7.78 $\pm$ 0.35 & +0.33 [0.14, 0.51] & yes \\
+  Ridge, z-scored features & 7.77 $\pm$ 0.35 & +0.33 [0.14, 0.51] & yes \\
   Ridge on the 78 measure averages & 9.01 $\pm$ 0.39 & +1.57 [1.05, 2.06] & yes \\
   RF permutation $\rightarrow$ random forest~\cite{naifeh2025} & 9.41 $\pm$ 0.26 & +1.97 [1.51, 2.44] & no \\
   Mean age of the training set & 12.74 $\pm$ 0.35 & +5.30 & --- \\
@@ -306,14 +306,14 @@
   \end{tabular}}
   \end{table}
   Table~\ref{tab:bench} summarises the benchmark. After correction, only the reference method of~\cite{naifeh2025}
-  (Holm $p = 0.008$), the model on measure averages ($p = 0.03$) and the mean-age guess differ from ridge; all other
+  (Holm $p = 0.009$), the model on measure averages ($p = 0.03$) and the mean-age guess differ from ridge; all other
   pipelines are tied within about 0.3 years ($R^2 \approx 0.56$--$0.58$). Non-linear models, ensembles and engineered
   matrix features add nothing. A permutation-importance ranking followed by ridge instead of the forest reaches 7.42 years: the random forest,
-  not the selection, costs the 2 years (the paper's ranking keeps 50 features in every fold). Z-scoring worsens ridge by 0.33 years (per-participant test, Holm $p = 0.009$;
+  not the selection, costs the 2 years (the paper's ranking keeps 50 features in every fold). Z-scoring worsens ridge by 0.33 years (per-participant test, Holm $p = 0.011$;
   not significant with the stricter fold-level test), suggesting that the tangent-space scale is informative.
   All models pull predictions toward the mean age (bias slope 0.57); correcting this on training data gives a slope
-  of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. In terms of $R^2$, which is less dependent on the age range than the MAE, our best pipelines (0.58) are close to the
-  0.46 reported by~\cite{naifeh2025} on children, whereas their method reaches only 0.38 on our adults.
+  of 1.09 but raises the MAE to 10.6 years, so it suits brain-age-gap analyses rather than prediction. $R^2$ is unit-free but grows with the age range, which favours our wider cohort; our best pipelines reach 0.58,
+  against 0.46 reported by~\cite{naifeh2025} on children, whereas their method reaches only 0.38 on our adults.
   
   \begin{figure}[t]
   \centering
@@ -442,8 +442,7 @@
   those over 60 are predicted 9.6 years too young (mean signed error; their MAE is 7.8 and 10.0 years). This pull toward
   the mean age is a known property of brain-age models~\cite{smith2019}. Read naively, the model would label healthy
   young adults as having ``old brains'' and miss accelerated ageing in older adults. Our participants are also a limited group: adults aged 20--70 from a single German study centre~\cite{getzmann2024},
-  so the model may work worse for other people. We only received ages, so we did not check errors across sex or other
-  groups.
+  so the model may work worse for other people.
   
   \emph{How we took it into account.} We made three changes. First, we report the bias slope of every pipeline and
   implemented the standard bias correction, fitted on training folds only: it reduces the mean signed error to at most
