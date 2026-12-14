@@ -40,7 +40,8 @@ python scripts/learning_curve.py ridge_raw  # error vs number of training partic
 
 Analyses (each writes results/*.csv and figures/*.png; see "Feature selection" and "Interpretation" below):
 `selection_curve.py` (error vs number of kept features), `selection_stability.py` (same features across
-folds?), `scaling.py` (runtime/memory vs number of features), `feature_growth.py` + `plot_feature_growth.py`
+folds?), `scaling.py` (runtime/memory vs number of features), `measure_subsets.py` (error vs number of real measures,
+20 random sets per size: Fig. 1b of the report), `feature_growth.py` + `plot_feature_growth.py`
 (simulated embedding growth), `screen_glasso.py` (test of the recommended large-scale pipeline),
 `interpret.py` (reversibility, Haufe patterns, interpretation figures).
 Tests: `python tests/test_selection.py`, `python tests/test_fast_perm.py`.
@@ -172,22 +173,28 @@ training sets; chance ≈ k / 2p): correlation filter 0.60–0.75 at every k; gr
 but 0.09–0.17 beyond; mutual information only 0.10–0.31. At the level of EEG measures (groups) all methods
 agree much more. The cheapest method is also the most reproducible.
 
-**Scaling** (`figures/scaling.png`, `results/scaling_extrapolation.csv`): one fit on 485 participants with
+**Scaling** (`scripts/scaling.py`): wall-clock times measured on two machines, a 2-core 2.3 GHz Intel Xeon virtual
+machine with 8 GB RAM (`results/scaling*.csv`, `figures/scaling.png`) and the team's Apple-silicon MacBook Pro
+(`--tag laptop`: `results/scaling*_laptop.csv`, `figures/scaling_laptop.png`). Absolute times are machine-specific
+(the laptop is 1.6-27x faster, most for methods using several cores); on both machines time grows about linearly
+with the number of features (except mutual information on the laptop, p^0.6) and the order of methods is the
+same at the extremes (correlation filter fastest, paper baseline ranking slowest). One fit on 485 participants with
 4290 to 274,560 features (real + simulated), runtime extrapolated (power law) to the lab's ~15 million:
 
-| Method | Time grows like | Time per fit at 15M (extrapolated) | Notes |
+| Method | Time grows like (VM) | Time per fit at 15M, VM / laptop (extrapolated) | Notes |
 |---|---|---|---|
-| Correlation filter | p^1.1 | ~1 min | processes features in chunks: memory bounded by the chunk size (~0.4 GB), can stream from disk |
-| Ridge on all features (reference) | p^1.0 | ~2 min | needs the whole matrix in memory: 58 GB at 15M (float64) |
-| Group lasso, per 200 iterations | p^1.2 | ~1.5 h | needs ~3000 iterations x several penalties: days unless features are pre-screened |
-| Mutual-information filter | p^0.9 | ~2.6 h (2 cores) | parallel per feature, but sklearn's implementation copies the whole matrix |
-| Paper baseline ranking | p^1.0 | ~14 h per ranking | a nested CV needs ~30 rankings: weeks |
+| Correlation filter | p^1.1 | ~1 min / ~20 s | processes features in chunks: memory bounded by the chunk size (~0.4 GB), can stream from disk |
+| Ridge on all features (reference) | p^1.0 | ~2 min / ~1 min | needs the whole matrix in memory: 58 GB at 15M (float64) |
+| Group lasso, per 200 iterations | p^1.2 | ~1.5 h / 6 min | needs ~3000 iterations x several penalties: days unless features are pre-screened |
+| Mutual-information filter | p^0.9 | ~2.6 h / 6 min | parallel per feature, but sklearn's implementation copies the whole matrix |
+| Paper baseline ranking | p^1.0 | ~14 h / 3.9 h per ranking | a nested CV needs ~30 rankings: 5-18 days |
 
 RF permutation with sqrt(p) features per split grew slowly over this range, but the forest needs the full
 matrix in memory and its trees get slower as the number of candidate features grows; we don't extrapolate it.
 
 **Simulated embedding growth** (`figures/feature_growth.png`): more real feature groups keep helping
-(5 groups 10.3 → 20 groups 8.7 → 78 groups 7.4). If new features are uninformative, ridge and PLS on everything
+(5 groups 10.3 → 20 groups 8.7 → 78 groups 7.4, 3 random draws each; with 20 draws per size in
+`measure_subsets.py`: 5 measures 10.45 ± 0.58, 10: 9.53 ± 0.54, 20: 8.47 ± 0.30, 40: 7.86 ± 0.25, all 78: 7.43). If new features are uninformative, ridge and PLS on everything
 degrade (+4290 noise features: 8.7; +17,160: 9.6), while **correlation filter + ridge holds up** (8.0, then 8.2).
 With 206 participants the filter could not do this (it was worse than no selection): with more participants,
 cheap screening starts to pay off.
@@ -317,6 +324,7 @@ scripts/
   run.py                    run any pipeline
   compare_results.py        summary table + comparison figure
   learning_curve.py         error vs training size
+  measure_subsets.py        error vs number of real measures (20 random sets per size)
   make_splits.py            generate the shared splits (already done)
   paired_compare.py         paired tests vs a reference pipeline
   selection_curve.py        error vs number of kept features          selection_stability.py  same features across folds?

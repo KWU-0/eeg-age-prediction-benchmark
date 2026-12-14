@@ -10,8 +10,11 @@ matrix itself is NOT counted). Then a power law  time ~ a * p^b  fitted on the m
 extrapolated to 15 million features. The data matrix alone at that size is n x p x 8 bytes = 58 GB (float64),
 so only methods that can work on chunks of features are realistic there.
 
-    python scripts/scaling.py [--max-mult 64]   -> results/scaling.csv, figures/scaling.png
-Runs single-process per method except where a method parallelises itself (MI, random forests: n_jobs=-1).
+    python scripts/scaling.py [--max-mult 64] [--tag laptop]
+        -> results/scaling[_TAG].csv, results/scaling_extrapolation[_TAG].csv, figures/scaling[_TAG].png
+MI and random forests use all cores (n_jobs=-1); NumPy linear algebra may also use several cores.
+Times are wall-clock and machine-specific: use --tag to keep the results of different machines side by side
+(saved runs: no tag = 2-core Intel Xeon 2.3 GHz virtual machine, 8 GB RAM; "laptop" = the team's Apple-silicon Mac).
 """
 import argparse
 import sys
@@ -88,7 +91,9 @@ def measure(fn, X, y, groups):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-mult", type=int, default=64)
+    ap.add_argument("--tag", default="", help="suffix for the output files, e.g. the machine name")
     args = ap.parse_args()
+    sfx = f"_{args.tag}" if args.tag else ""
     X, y, ids = load_dataset()
     groups0 = feature_table(X.columns)["group"].to_numpy().astype(object)
     rng = np.random.default_rng(0)
@@ -119,8 +124,8 @@ if __name__ == "__main__":
                      "mem_exponent": bm, "mem_at_15M_gb": float(np.exp(am) * TARGET_P ** bm / 1000)})
     fits = pd.DataFrame(fits).sort_values("time_at_15M_h")
     (ROOT / "results").mkdir(exist_ok=True)
-    df.to_csv(ROOT / "results" / "scaling.csv", index=False)
-    fits.to_csv(ROOT / "results" / "scaling_extrapolation.csv", index=False)
+    df.to_csv(ROOT / "results" / f"scaling{sfx}.csv", index=False)
+    fits.to_csv(ROOT / "results" / f"scaling_extrapolation{sfx}.csv", index=False)
     print(fits.round(3).to_string(index=False))
 
     import matplotlib.pyplot as plt
@@ -139,4 +144,4 @@ if __name__ == "__main__":
     axes[1].set_title("B. Memory (excluding the data itself)", loc="left", fontsize=9.5)
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3, fontsize=7.5)
     fig.tight_layout(rect=(0, 0.13, 1, 1))
-    fig.savefig(ROOT / "figures" / "scaling.png")
+    fig.savefig(ROOT / "figures" / f"scaling{sfx}.png")

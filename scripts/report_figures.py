@@ -98,19 +98,22 @@ def group_importance(n=12):
 
 
 def data_vs_measures():
-    """(a) learning curve of ridge_raw: MAE vs number of training participants; (b) MAE vs number of real
-    measures used (random subsets of the 78, 3 draws each; feature_growth.py)."""
+    """(a) learning curve of ridge_raw: MAE vs number of training participants (learning_curve.py, 3 random
+    subsets per size in each outer fold); (b) MAE vs number of real measures used (measure_subsets.py, 20 random
+    subsets of the 78 per size, each evaluated with the full nested CV; dots = individual draws)."""
     lc = pd.read_csv(ROOT / "results" / "learning_curve_ridge_raw.csv")
     g = lc.groupby("fraction").agg(n=("n_train", "mean"), mae=("mae", "mean"), sd=("mae", "std"),
                                    dummy=("mae_dummy", "mean"))
-    fg = pd.read_csv(ROOT / "results" / "feature_growth.csv")
-    fg = fg[fg.experiment == "real_groups"].groupby("n_groups").mae.agg(["mean", "std"]).fillna(0)
+    ms = pd.read_csv(ROOT / "results" / "measure_subsets.csv")  # measure_subsets.py: 20 draws per size
+    fg = ms.groupby("n_measures").mae.agg(["mean", "std"]).fillna(0)
     fig, (a, b) = plt.subplots(1, 2, figsize=(COL, 1.75), sharey=True)
     a.errorbar(g.n, g.mae, yerr=g.sd, color=ps.PALETTE[0], marker="o", ms=2.5, lw=1.4, capsize=2)
     a.set_xlabel("Training participants")
     a.set_ylabel("MAE (years)")
     a.set_title("(a) more participants", loc="left")
-    b.errorbar(fg.index, fg["mean"], yerr=fg["std"], color=ps.PALETTE[0], marker="o", ms=2.5, lw=1.4, capsize=2)
+    b.scatter(ms.n_measures, ms.mae, s=3, color=ps.PALETTE[0], alpha=0.3, lw=0, zorder=1)  # individual draws
+    b.errorbar(fg.index, fg["mean"], yerr=fg["std"], color=ps.PALETTE[0], marker="o", ms=2.5, lw=1.4, capsize=2,
+               zorder=2)
     b.set_xlabel("Measures used (of 78)")
     b.set_title("(b) more measures", loc="left")
     b.set_xticks([5, 20, 40, 78])
