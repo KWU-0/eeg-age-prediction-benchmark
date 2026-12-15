@@ -242,7 +242,7 @@ inner-loop training data. The primary metric is the mean absolute error (MAE); w
 two pipelines participant by participant: a bootstrap 95\% interval of their MAE difference; the corrected resampled
 $t$-test of Nadeau and Bengio~\cite{nadeau2003} on the 5 per-fold differences, which accounts for the overlap between
 training sets (our main test); and a Wilcoxon test on per-participant errors, which is more sensitive but treats
-participants as independent. $p$-values are Holm-corrected~\cite{holm1979} for the 23 comparisons. All results were reproduced exactly on a second
+participants as independent. $p$-values are Holm-corrected~\cite{holm1979} for the 24 comparisons. All results were reproduced exactly on a second
 machine from the shared code and splits.
 
 \subsection{Pipelines}
@@ -287,7 +287,8 @@ $a_j = \mathrm{cov}(x_j, \hat y)/\mathrm{var}(\hat y)$, using out-of-fold predic
 \begin{table}[t]
 \centering
 \caption{Nested-CV results (606 participants). $\Delta$: MAE difference to the reference (ridge on raw features), computed on the
-same participants, with 95\% bootstrap interval. Rev.: exactly reversible.}
+same participants, with 95\% bootstrap interval. Rev.: exactly reversible. $^{\dagger}$The inner CV kept all features in every fold (MI)
+or in 4 of 5 folds (correlation), so these rows are essentially ridge on all features with a tuned penalty.}
 \label{tab:bench}
 \setlength{\tabcolsep}{3pt}
 \footnotesize
@@ -298,9 +299,9 @@ Pipeline (selection $\rightarrow$ model) & MAE (years) & $\Delta$ [95\% CI] & Re
 \midrule
 Group lasso $\rightarrow$ ridge (relaxed) & 7.31 $\pm$ 0.22 & $-$0.14 [$-$0.31, 0.03] & yes \\
 PLS & 7.36 $\pm$ 0.17 & $-$0.09 [$-$0.26, 0.08] & yes \\
-MI filter $\rightarrow$ ridge & 7.42 $\pm$ 0.28 & $-$0.03 [$-$0.07, 0.01] & yes \\
+MI filter $\rightarrow$ ridge$^{\dagger}$ & 7.42 $\pm$ 0.28 & $-$0.03 [$-$0.07, 0.01] & yes \\
 Ridge, raw features (reference) & 7.45 $\pm$ 0.33 & --- & yes \\
-Correlation filter $\rightarrow$ ridge & 7.49 $\pm$ 0.20 & +0.04 [$-$0.05, 0.14] & yes \\
+Correlation filter $\rightarrow$ ridge$^{\dagger}$ & 7.49 $\pm$ 0.20 & +0.04 [$-$0.05, 0.14] & yes \\
 Group lasso & 7.50 $\pm$ 0.36 & +0.05 [$-$0.14, 0.25] & yes \\
 MI filter $\rightarrow$ SVR & 7.50 $\pm$ 0.35 & +0.06 [$-$0.12, 0.23] & no \\
 Correlation filter $\rightarrow$ SVR & 7.52 $\pm$ 0.37 & +0.08 [$-$0.08, 0.23] & no \\
@@ -316,9 +317,10 @@ Mean-age guess & 12.74 $\pm$ 0.35 & +5.30 & --- \\
 Table~\ref{tab:bench} summarises the benchmark. After correction, only the three baselines differ from the reference: the paper baseline
 (Holm $p = 0.009$), the averages baseline ($p = 0.03$) and the mean-age guess, all worse; all other
 pipelines are tied within about 0.3 years ($R^2 \approx 0.56$--$0.58$). Non-linear models add nothing, and neither does averaging several linear models (7.48 years) or adding
-hand-made summaries of each covariance matrix (7.58). The paper baseline loses 2 years because of its regression step, not its selection step: it keeps the 50
-top-ranked features in every fold, and when ridge replaces its random forest on the same permutation ranking, the
-error drops from 9.41 to 7.42 years. Z-scoring the features worsens ridge by 0.33 years (Wilcoxon, Holm $p = 0.011$; not significant with the
+hand-made summaries of each covariance matrix (7.58). The paper baseline loses 2 years through both of its steps: it keeps only the 50 top-ranked features in every
+fold, and it uses a random forest. In the inner CV, the forest on these 50 features reaches 9.6 years, ridge on the
+same 50 features 9.0, and ridge on all features 7.9; when the number of kept features is tuned, every fold keeps all
+of them. Z-scoring the features worsens ridge by 0.33 years (Wilcoxon, Holm $p = 0.011$; not significant with the
 stricter fold-level test), suggesting that the original feature scales carry information.
 All models pull predictions toward the mean age (bias slope 0.57). Stretching the predictions back with a line
 fitted on training data gives a slope of 1.09 but raises the MAE to 10.6 years, so this correction suits

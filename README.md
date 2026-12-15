@@ -87,7 +87,7 @@ since mean ± std over 5 folds can't separate differences of 0.1 year: a bootstr
 the **Nadeau–Bengio corrected resampled t-test** on the per-fold differences (main test: it accounts for the
 overlap between training sets, which makes plain tests overconfident), and a Wilcoxon signed-rank test on
 per-participant errors (more sensitive, but treats participants as independent). All p-values are also given
-**Holm-adjusted** for the ~20 comparisons (controls the chance of any false positive).
+**Holm-adjusted** for the 24 comparisons (controls the chance of any false positive).
 
 Lab's rule: regularized models (ridge, elastic net) and PLS may stand alone; every other pipeline has
 **two steps, feature selection then regression**.
@@ -128,15 +128,17 @@ The paper reports R² 0.46 on children (5–18 years); R² depends on the age ra
 What we learned:
 - **The top ~15 pipelines are a statistical tie.** With the corrected t-test and Holm correction, no pipeline
   differs from ridge_raw except the paper baseline (Holm p = 0.009), ridge on the measure averages alone
-  (p = 0.03) and the mean-age guess (p = 0.006), all worse (Holm over the 23 comparisons in
+  (p = 0.03) and the mean-age guess (p = 0.006), all worse (Holm over the 24 comparisons in
   `results/paired_vs_ridge_raw.csv`).
   `glasso_ridge` is numerically best, but its lead is not significant (corrected p = 0.26, Holm 1.0; vs PLS:
   −0.05 [−0.26, 0.16]), and in the inner CV it is not better than ridge on all features (selection curve below).
   With 5 folds the corrected test is conservative: "tie" means no evidence of a difference.
 - **The paper's baseline is clearly worse** (+2 years vs ridge, corrected t-test Holm p = 0.009). With 606 participants it is no longer
   "barely better than the mean" (R² 0.38 vs 0.15 on 206) and its selection became stable (50 features in
-  every fold), but the random forest is the weak link: the same permutation ranking followed by ridge
-  (`perm_ridge`) reaches 7.42.
+  every fold). Both of its steps cost accuracy: in the inner CV the forest on the top 50 features reaches 9.6 years,
+  ridge on the same 50 features 9.0, and ridge on all features 7.9. When the number of kept features is tuned
+  (`perm_ridge`, `mi_ridge`, and `corr_ridge` in 4 of 5 folds), every fold keeps all of them, so these filters
+  bring no gain over using everything.
 - **The age signal is linear and spread across the whole embedding.** Nonlinear models (SVR, boosting) and
   nonlinear filters (mutual information) add nothing; averaging top models adds nothing.
 - **Raw features likely beat z-scored ones** (+0.33 year for z-scoring, CI [0.14, 0.51], Wilcoxon Holm p = 0.011),
